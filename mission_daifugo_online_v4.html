@@ -1,0 +1,2528 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>個人ミッション付き大富豪 - Online & Solo</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&display=swap" rel="stylesheet">
+  <!-- Firebase SDK (Compat v10) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    html, body {
+      font-family: 'Noto Sans JP', sans-serif;
+      background: radial-gradient(circle at 50% 35%, #14532d 0%, #064e3b 60%, #022c22 100%);
+      color: #f8fafc;
+      height: 100dvh;
+      width: 100vw;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
+    }
+    .hand-card {
+      background: #ffffff;
+      border-radius: 8px;
+      box-shadow: -2px 3px 8px rgba(0, 0, 0, 0.45), inset 0 0 0 1px #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 4px 5px;
+      position: relative;
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .hand-card.selected {
+      transform: translateY(-16px) scale(1.05);
+      box-shadow: 0 10px 20px rgba(250, 204, 21, 0.6), 0 0 0 2.5px #facc15;
+      z-index: 30 !important;
+    }
+    .hand-card.selected-special {
+      transform: translateY(-16px) scale(1.05);
+      box-shadow: 0 10px 20px rgba(56, 189, 248, 0.65), 0 0 0 2.5px #38bdf8;
+      z-index: 30 !important;
+    }
+    .hand-card.new-received {
+      box-shadow: 0 0 14px rgba(56, 189, 248, 0.9), 0 0 0 2.5px #38bdf8;
+      animation: newPulse 1.4s infinite;
+    }
+    @keyframes newPulse {
+      0%, 100% { box-shadow: 0 0 10px rgba(56, 189, 248, 0.85), 0 0 0 2.5px #38bdf8; }
+      50% { box-shadow: 0 0 18px rgba(125, 211, 252, 1), 0 0 0 3px #bae6fd; }
+    }
+    .field-card {
+      width: 46px;
+      height: 66px;
+      background: #ffffff;
+      border-radius: 7px;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45), inset 0 0 0 1px #cbd5e1;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 3px 5px;
+      flex-shrink: 0;
+      animation: popIn 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @media (min-width: 768px) {
+      .field-card {
+        width: 56px;
+        height: 80px;
+        padding: 4px 6px;
+      }
+    }
+    @keyframes popIn {
+      0% { transform: scale(0.75) translateY(8px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    @keyframes activeGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55); }
+      50% { box-shadow: 0 0 0 5px rgba(250, 204, 21, 0); }
+    }
+    .turn-active {
+      border-color: #facc15 !important;
+      animation: activeGlow 1.5s infinite;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.25);
+      border-radius: 9999px;
+    }
+    .mission-option-card * {
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body class="flex flex-col">
+
+  <!-- BGM オーディオ要素 (同じフォルダの bgm.mp3 または MusMus-BGM-065.mp3 を自動検出) -->
+  <audio id="bgm-audio" loop preload="auto"></audio>
+
+  <!-- ===================================================================== -->
+  <!-- 画面1：タイトル＆モード選択                                           -->
+  <!-- ===================================================================== -->
+  <section id="screen-title" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-gradient-to-br from-emerald-950 via-slate-950 to-emerald-950 overflow-y-auto">
+    <div class="max-w-lg w-full bg-slate-900/95 border-2 border-amber-400/40 rounded-3xl p-5 md:p-7 shadow-2xl flex flex-col gap-4">
+      <div class="text-center">
+        <div class="flex items-center justify-center gap-2 mb-2 flex-wrap">
+          <span class="bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold px-3 py-1 rounded-full">
+            心理戦 × 大富豪
+          </span>
+          <span id="firebase-status-badge" class="bg-slate-800 border border-white/15 text-slate-300 text-[11px] font-bold px-2.5 py-1 rounded-full">
+            ⏳ Firebase状態確認中...
+          </span>
+        </div>
+        <h1 class="text-2xl md:text-3xl font-black text-white tracking-tight">
+          個人ミッション付き<span class="text-amber-400">大富豪</span>
+        </h1>
+        <p class="text-xs text-slate-300 mt-1">
+          試合ごとに変わる12種の特殊ルール＆配牌ドラフトミッション対応！
+        </p>
+      </div>
+
+      <!-- プレイヤー名＆BGM設定バー -->
+      <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5 flex flex-col gap-3">
+        <div>
+          <label class="block text-xs font-bold text-slate-300 mb-1">あなたのプレイヤー名</label>
+          <input id="input-player-name" type="text" maxlength="10" placeholder="例：たろう"
+            class="w-full bg-slate-800 border border-white/20 focus:border-amber-400 rounded-xl px-3.5 py-2 text-sm font-bold text-white outline-none" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1 border-t border-white/10">
+          <button type="button" onclick="toggleBgm()" id="title-bgm-btn"
+            class="bg-emerald-800/80 hover:bg-emerald-700 border border-emerald-400/40 text-emerald-100 text-xs font-bold px-3 py-1.5 rounded-lg flex items-center gap-1.5">
+            🔊 BGM: ON
+          </button>
+          <div class="flex items-center gap-2 flex-1 max-w-[180px]">
+            <span class="text-[11px] text-slate-400">音量</span>
+            <input type="range" id="title-bgm-vol" min="0" max="100" value="35" oninput="setBgmVolume(this.value)"
+              class="w-full accent-amber-400 cursor-pointer h-1.5 bg-slate-700 rounded-lg" />
+          </div>
+        </div>
+      </div>
+
+      <!-- モード選択 -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <button type="button" onclick="startSoloMode()" class="bg-amber-500 hover:bg-amber-400 active:scale-95 text-slate-950 rounded-2xl p-4 font-black text-left shadow-lg transition flex flex-col justify-between gap-2">
+          <div class="text-2xl">🤖</div>
+          <div>
+            <div class="text-base">1人で遊ぶ (vs CPU)</div>
+            <div class="text-[11px] font-bold text-slate-800 mt-0.5">すぐに練習・ルールテスト</div>
+          </div>
+        </button>
+
+        <button type="button" onclick="openOnlineMenu()" class="bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 rounded-2xl p-4 font-black text-left shadow-lg transition flex flex-col justify-between gap-2">
+          <div class="text-2xl">🌐</div>
+          <div>
+            <div class="text-base">オンライン対戦</div>
+            <div class="text-[11px] font-bold text-slate-900 mt-0.5">ルームID・招待URLで対戦</div>
+          </div>
+        </button>
+      </div>
+
+      <!-- 役（特殊ルール）設定サマリー -->
+      <div class="bg-black/30 border border-white/10 rounded-xl p-3 flex items-center justify-between gap-2">
+        <div class="text-xs">
+          <span class="text-slate-400 font-bold">ルール変動モード：</span>
+          <span id="title-rule-mode-label" class="text-amber-300 font-black">🎲 試合ごとにランダム選出</span>
+        </div>
+        <button type="button" onclick="openSettingsModal()" class="bg-slate-800 hover:bg-slate-700 border border-white/20 text-white text-xs font-bold px-3 py-1.5 rounded-lg shrink-0">
+          ⚙ 役・設定変更
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 画面2：オンライン対戦ロビー                                           -->
+  <!-- ===================================================================== -->
+  <section id="screen-online" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 overflow-y-auto">
+    <div class="max-w-lg w-full bg-slate-900 border-2 border-emerald-400/40 rounded-3xl p-5 md:p-6 shadow-2xl flex flex-col gap-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-lg md:text-xl font-black text-emerald-400">🌐 オンライン対戦ロビー</h2>
+        <button type="button" onclick="backToTitle()" class="text-xs bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-lg font-bold text-slate-300">
+          ← 戻る
+        </button>
+      </div>
+
+      <!-- ルーム未参加時 -->
+      <div id="online-entry-box" class="flex flex-col gap-4">
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-4 flex flex-col gap-2.5">
+          <div class="text-xs font-bold text-amber-300">① 新しく部屋を作る（ホスト）</div>
+          <button type="button" onclick="createOnlineRoom()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-xl text-sm shadow transition">
+            新しいルームを作成する（6桁ID発行）
+          </button>
+        </div>
+
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-4 flex flex-col gap-2.5">
+          <div class="text-xs font-bold text-sky-300">② 友達の部屋に入る（ゲスト）</div>
+          <div class="flex gap-2">
+            <input id="input-room-id" type="text" inputmode="numeric" maxlength="6" placeholder="6桁のルームID"
+              class="flex-1 bg-slate-800 border border-white/20 focus:border-sky-400 rounded-xl px-3.5 py-2.5 text-center text-base font-black tracking-widest text-white outline-none" />
+            <button type="button" onclick="joinOnlineRoom()" class="bg-sky-500 hover:bg-sky-400 text-slate-950 font-black px-5 py-2.5 rounded-xl text-sm shadow transition">
+              入室
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ルーム待機中 -->
+      <div id="online-lobby-box" class="hidden flex flex-col gap-3">
+        <div class="bg-emerald-950/60 border border-emerald-400/40 rounded-2xl p-3.5 flex flex-col gap-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-emerald-300">ルームID</span>
+            <span id="lobby-room-id" class="text-2xl font-black tracking-widest text-amber-300">------</span>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="copyRoomId()" class="flex-1 bg-slate-800 hover:bg-slate-700 border border-white/15 text-xs font-bold py-2 rounded-lg">
+              📋 IDをコピー
+            </button>
+            <button type="button" onclick="copyInviteUrl()" class="flex-1 bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-200 text-xs font-bold py-2 rounded-lg">
+              🔗 招待URLをコピー
+            </button>
+          </div>
+        </div>
+
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-slate-300">参加メンバー（2〜4人 / 空きはCPU自動補充）</span>
+            <span id="lobby-count" class="text-xs font-black text-emerald-400">1 / 4人</span>
+          </div>
+          <div id="lobby-player-list" class="flex flex-col gap-1.5"></div>
+        </div>
+
+        <button type="button" id="btn-start-online-game" onclick="startOnlineGameAsHost()" class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3.5 rounded-xl text-sm shadow-lg transition">
+          このメンバーでゲーム開始！（不足枠はCPU補充）
+        </button>
+        <div id="lobby-guest-wait-msg" class="hidden text-center text-xs font-bold text-emerald-300 py-2">
+          ホストがゲームを開始するのを待っています...
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 画面3：メインゲーム画面                                               -->
+  <!-- ===================================================================== -->
+  <div id="screen-game" class="hidden flex-1 flex flex-col h-full w-full overflow-hidden">
+
+    <!-- ヘッダー -->
+    <header class="shrink-0 bg-slate-950/90 border-b border-white/15 px-2.5 py-1.5 flex items-center justify-between gap-1.5 z-20">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <span id="round-badge" class="bg-amber-500 text-slate-950 font-black text-[11px] px-2 py-0.5 rounded">R1/3</span>
+        <span id="rev-badge" class="hidden bg-rose-600 text-white font-black text-[11px] px-2 py-0.5 rounded animate-pulse">🔥 革命中</span>
+        <span id="jback-badge" class="hidden bg-purple-600 text-white font-black text-[11px] px-2 py-0.5 rounded">🔄 11バック</span>
+        <span id="bind-badge" class="hidden bg-sky-600 text-white font-black text-[11px] px-2 py-0.5 rounded">🔒 縛り</span>
+        <span id="dir-badge" class="bg-slate-800 text-slate-300 font-bold text-[10px] px-1.5 py-0.5 rounded border border-white/10">↻ 時計回り</span>
+      </div>
+
+      <!-- 自分の個人ミッション -->
+      <div id="my-mission-bar" onclick="showMissionDetailAlert()" class="flex-1 min-w-0 max-w-md bg-slate-900 border border-amber-400/50 rounded-lg px-2.5 py-1 flex items-center justify-between gap-1.5 cursor-pointer hover:bg-slate-800 transition">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="text-xs shrink-0">🎯</span>
+          <span id="header-mission-name" class="text-xs font-black text-amber-300 truncate">ミッション未選択</span>
+        </div>
+        <span id="header-mission-status" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 shrink-0">待機中</span>
+      </div>
+
+      <!-- BGM・残りカード・設定ボタン -->
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" id="btn-header-bgm" onclick="toggleBgm()" title="BGM ON/OFF"
+          class="bg-emerald-900/90 hover:bg-emerald-800 border border-emerald-400/40 text-emerald-200 text-[11px] font-bold px-2 py-1 rounded-lg">
+          🔊
+        </button>
+        <button type="button" id="btn-remaining-cards" onclick="openRemainingCardsModal()"
+          class="bg-sky-900/80 hover:bg-sky-800 border border-sky-400/40 text-sky-200 text-[11px] font-bold px-2 py-1 rounded-lg">
+          🃏 残り札
+        </button>
+        <button type="button" onclick="openSettingsModal()"
+          class="bg-slate-800 hover:bg-slate-700 border border-white/15 text-slate-200 text-[11px] font-bold px-2 py-1 rounded-lg">
+          ⚙
+        </button>
+      </div>
+    </header>
+
+    <!-- 有効ルール一覧バー -->
+    <div class="shrink-0 bg-black/45 border-b border-white/10 px-2.5 py-1 flex items-center gap-1.5 overflow-x-auto custom-scroll">
+      <span class="text-[10px] font-black text-amber-300 shrink-0">📜 今試合の有効役:</span>
+      <div id="active-rules-bar" class="flex items-center gap-1 shrink-0"></div>
+    </div>
+
+    <!-- 他プレイヤーエリア -->
+    <section id="opponents-area" class="shrink-0 grid grid-cols-3 gap-1.5 px-2.5 pt-1.5 pb-1 max-w-4xl w-full mx-auto">
+    </section>
+
+    <!-- 中央エリア：場・10捨て履歴・対戦ログ -->
+    <main class="flex-1 min-h-0 px-2.5 py-1 max-w-5xl w-full mx-auto grid grid-cols-1 md:grid-cols-12 gap-2 overflow-hidden">
+
+      <!-- 左〜中央：場のカード＆カットイン -->
+      <div class="md:col-span-7 bg-emerald-950/55 border border-emerald-400/25 rounded-2xl p-2 flex flex-col justify-between relative overflow-hidden min-h-0">
+        <div class="flex items-center justify-between text-[11px] text-emerald-200/80 font-bold shrink-0">
+          <span id="field-owner-label">場：カードなし（親：自由に出せます）</span>
+          <span id="field-rule-hint" class="text-amber-300">単騎 / 複数枚出し</span>
+        </div>
+
+        <!-- 場のカード描画 -->
+        <div id="field-cards-container" class="flex-1 flex items-center justify-center gap-1.5 my-1 min-h-0 overflow-hidden">
+          <div class="text-emerald-200/40 text-xs font-bold border-2 border-dashed border-emerald-200/20 rounded-xl px-5 py-3">
+            ここにカードが出ます
+          </div>
+        </div>
+
+        <!-- カットイン演出 -->
+        <div id="cutin-banner" class="hidden pointer-events-none absolute inset-0 flex items-center justify-center z-20 p-2">
+          <div id="cutin-inner" class="bg-slate-950/95 border-2 border-amber-400 text-amber-300 font-black text-base md:text-lg px-5 py-2.5 rounded-2xl shadow-2xl tracking-wider text-center">
+            8切り！
+          </div>
+        </div>
+
+        <!-- 10捨て履歴 -->
+        <div class="shrink-0 bg-black/40 border border-white/10 rounded-xl px-2.5 py-1 flex items-center justify-between gap-2">
+          <span class="text-[10px] font-bold text-rose-300 shrink-0">🗑️ 直近の10捨て:</span>
+          <div id="ten-discard-history" class="flex-1 flex items-center gap-1 overflow-x-auto custom-scroll text-[11px] text-slate-300">
+            <span class="text-slate-500 text-[10px]">まだありません</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 右：独立対戦ログパネル -->
+      <div class="md:col-span-5 bg-slate-950/75 border border-white/15 rounded-2xl p-2 flex flex-col min-h-0 overflow-hidden">
+        <div class="flex items-center justify-between border-b border-white/10 pb-1 mb-1 shrink-0">
+          <span class="text-[11px] font-black text-slate-300">📜 対戦ログ</span>
+          <span id="turn-indicator-pill" class="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300">待機中</span>
+        </div>
+        <div id="game-log-list" class="flex-1 overflow-y-auto custom-scroll flex flex-col gap-1 text-[11px] leading-snug pr-1">
+        </div>
+      </div>
+
+    </main>
+
+    <!-- 下部：操作アクションバー＆自分の手札 -->
+    <footer class="shrink-0 bg-slate-950/95 border-t border-white/15 px-2.5 pt-1.5 pb-2 flex flex-col gap-1.5 z-20">
+      <div class="max-w-4xl w-full mx-auto flex items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <span id="my-rank-badge" class="bg-slate-800 text-slate-200 text-[11px] font-black px-2 py-0.5 rounded shrink-0">平民</span>
+          <span id="my-score-badge" class="text-amber-400 font-black text-xs shrink-0">0 pt</span>
+          <span id="action-guide-text" class="text-[11px] font-bold text-emerald-300 truncate">自分のターンです</span>
+        </div>
+
+        <div id="action-buttons-group" class="flex items-center gap-2 shrink-0">
+          <button type="button" id="btn-pass" onclick="handlePass()" disabled
+            class="bg-slate-700 hover:bg-slate-600 disabled:opacity-40 text-white font-black text-xs px-3.5 py-2 rounded-xl transition">
+            パス
+          </button>
+          <button type="button" id="btn-play" onclick="handlePlayCards()" disabled
+            class="bg-amber-500 hover:bg-amber-400 disabled:opacity-40 text-slate-950 font-black text-xs px-4 py-2 rounded-xl shadow transition">
+            カードを出す
+          </button>
+        </div>
+      </div>
+
+      <!-- 自分の手札コンテナ -->
+      <div id="my-hand-wrapper" class="w-full max-w-5xl mx-auto h-[88px] md:h-[104px] flex items-end justify-center overflow-hidden px-1">
+        <div id="my-hand-container" class="flex items-end justify-center h-full"></div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル1：個人ミッション選択（ドラフト3択）                          -->
+  <!-- ===================================================================== -->
+  <div id="modal-mission-draft" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-3 overflow-y-auto">
+    <div class="max-w-2xl w-full bg-slate-900 border-2 border-amber-400/60 rounded-3xl p-4 md:p-6 shadow-2xl flex flex-col gap-3.5 my-auto">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <span id="draft-round-tag" class="bg-amber-500 text-slate-950 text-[11px] font-black px-2.5 py-0.5 rounded-full">ROUND 1</span>
+          <h2 class="text-lg md:text-xl font-black text-white mt-1">🎯 個人ミッションを1つ選択</h2>
+        </div>
+        <div class="text-right">
+          <div class="text-[10px] text-slate-400 font-bold">今試合の有効役</div>
+          <div id="draft-active-rules-text" class="text-[11px] font-bold text-emerald-300 max-w-[200px] truncate"></div>
+        </div>
+      </div>
+
+      <!-- 配られた手札プレビュー -->
+      <div class="bg-black/50 border border-white/10 rounded-xl p-2.5">
+        <div class="text-[11px] font-bold text-slate-300 mb-1.5">あなたの初期手札（この手札を見て狙いやすいミッションを選ぼう）</div>
+        <div id="draft-hand-preview" class="flex flex-wrap gap-1 justify-center"></div>
+      </div>
+
+      <!-- 3択ミッションカード -->
+      <div id="draft-options-container" class="grid grid-cols-1 md:grid-cols-3 gap-2.5"></div>
+
+      <!-- 選択確定ボタン -->
+      <div id="draft-confirm-area" class="flex flex-col gap-2">
+        <button type="button" id="btn-confirm-mission" onclick="confirmMissionSelection()" disabled
+          class="w-full bg-amber-500 hover:bg-amber-400 disabled:bg-slate-700 disabled:text-slate-400 text-slate-950 font-black py-3 rounded-xl text-sm shadow-lg transition">
+          ミッションを選択してください
+        </button>
+      </div>
+
+      <!-- オンライン待機ステータス -->
+      <div id="draft-online-wait-box" class="hidden bg-emerald-950/70 border border-emerald-400/40 rounded-2xl p-3 flex flex-col gap-2">
+        <div class="text-xs font-black text-emerald-300 text-center">✅ 選択完了！他のプレイヤーの決定を待っています...</div>
+        <div id="draft-online-status-list" class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 text-[11px]"></div>
+        <button type="button" id="btn-host-force-draft" onclick="hostForceStartRound()"
+          class="hidden mt-1 bg-rose-600/80 hover:bg-rose-500 text-white text-xs font-bold py-2 rounded-lg">
+          ⚡ 未選択メンバーを自動決定して開始（ホスト用）
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル2：Qボンバー 数字指定モーダル                                 -->
+  <!-- ===================================================================== -->
+  <div id="modal-qbomber" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-900 border-2 border-rose-400/60 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
+      <div class="text-center">
+        <div class="text-2xl mb-1">💣</div>
+        <h3 class="text-lg font-black text-rose-300">Qボンバー発動！</h3>
+        <p id="qbomber-desc" class="text-xs text-slate-300 mt-1">全員の手札から追放する数字を選んでください</p>
+      </div>
+      <div id="qbomber-num-grid" class="grid grid-cols-4 gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル3：6シャッフル 相手選択モーダル                               -->
+  <!-- ===================================================================== -->
+  <div id="modal-6shuffle" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="max-w-md w-full bg-slate-900 border-2 border-sky-400/60 rounded-3xl p-5 shadow-2xl flex flex-col gap-4">
+      <div class="text-center">
+        <div class="text-2xl mb-1">🔀</div>
+        <h3 class="text-lg font-black text-sky-300">6シャッフル発動！</h3>
+        <p class="text-xs text-slate-300 mt-1">手札を1枚ランダム交換する相手を選んでください</p>
+      </div>
+      <div id="shuffle-target-list" class="flex flex-col gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル4：残りカード一覧（カウンティング表）                         -->
+  <!-- ===================================================================== -->
+  <div id="modal-remaining-cards" class="hidden fixed inset-0 z-50 bg-slate-950/85 flex items-center justify-center p-4">
+    <div class="max-w-xl w-full bg-slate-900 border-2 border-sky-400/50 rounded-3xl p-5 shadow-2xl flex flex-col gap-3 max-h-[88dvh]">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="text-base md:text-lg font-black text-sky-300">🃏 残りカード一覧（場・10捨て除外）</h3>
+          <p class="text-[11px] text-slate-400">まだ場に出ていないカード（誰かの手札にあるカード）の残数です</p>
+        </div>
+        <button type="button" onclick="closeRemainingCardsModal()" class="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg">✕ 閉じる</button>
+      </div>
+      <div id="remaining-cards-grid" class="grid grid-cols-4 sm:grid-cols-7 gap-2 overflow-y-auto custom-scroll p-1"></div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル5：役（特殊ルール）・ゲーム設定画面                           -->
+  <!-- ===================================================================== -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4">
+    <div class="max-w-2xl w-full bg-slate-900 border-2 border-amber-400/50 rounded-3xl p-5 shadow-2xl flex flex-col gap-4 max-h-[90dvh]">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-black text-amber-300">⚙ 大富豪の役・ゲーム設定</h3>
+        <button type="button" onclick="closeSettingsModal()" class="bg-slate-800 hover:bg-slate-700 text-xs font-bold px-3 py-1.5 rounded-lg">✕ 閉じる</button>
+      </div>
+
+      <div class="overflow-y-auto custom-scroll flex flex-col gap-4 pr-1">
+        <!-- ルール変動モード -->
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5">
+          <div class="text-xs font-black text-white mb-2">🎲 試合（ラウンド）ごとの役変更モード</div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <button type="button" id="mode-btn-random" onclick="setRuleChangeMode('random')"
+              class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-black">🎲 試合ごと変動</div>
+              <div class="text-[10px] text-slate-300 mt-0.5">毎試合ランダムに5〜6個の役が選ばれます</div>
+            </button>
+            <button type="button" id="mode-btn-all" onclick="setRuleChangeMode('all')"
+              class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-black">🔥 全12役有効</div>
+              <div class="text-[10px] text-slate-300 mt-0.5">すべての特殊ルールが常に有効になります</div>
+            </button>
+            <button type="button" id="mode-btn-custom" onclick="setRuleChangeMode('custom')"
+              class="p-2.5 rounded-xl border text-left transition">
+              <div class="text-xs font-black">🛠️ カスタム固定</div>
+              <div class="text-[10px] text-slate-300 mt-0.5">下のチェックで選んだ役だけで遊びます</div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 12種の役一覧 -->
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-black text-white">📜 採用する役（全12種）</span>
+            <span class="text-[10px] text-slate-400">※カスタム固定時に反映</span>
+          </div>
+          <div id="settings-rules-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+
+        <!-- 基本設定（BGM・残りカード・ラウンド数） -->
+        <div class="bg-black/40 border border-white/10 rounded-2xl p-3.5 flex flex-col gap-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-200">🔊 プレイ中BGM再生</span>
+            <button type="button" id="setting-bgm-toggle" onclick="toggleBgm()" class="px-3 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white">ON</button>
+          </div>
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-xs font-bold text-slate-200">🎚️ BGM音量</span>
+            <input type="range" id="setting-bgm-vol" min="0" max="100" value="35" oninput="setBgmVolume(this.value)" class="w-40 accent-amber-400" />
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-200">🃏 残りカード一覧ボタン表示</span>
+            <button type="button" id="setting-remaining-toggle" onclick="toggleRemainingCardsFeature()" class="px-3 py-1 rounded-lg text-xs font-black bg-sky-600 text-white">ON</button>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-200">🏆 1セットのラウンド数</span>
+            <select id="setting-total-rounds" onchange="changeTotalRounds(this.value)" class="bg-slate-800 border border-white/20 rounded-lg px-2.5 py-1 text-xs font-bold text-white">
+              <option value="2">2ラウンド</option>
+              <option value="3" selected>3ラウンド</option>
+              <option value="5">5ラウンド</option>
+            </select>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- モーダル6：ラウンド終了リザルト＆ミッション答え合わせ                 -->
+  <!-- ===================================================================== -->
+  <div id="modal-result" class="hidden fixed inset-0 z-50 bg-slate-950/92 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="max-w-2xl w-full bg-slate-900 border-2 border-amber-400 rounded-3xl p-5 md:p-6 shadow-2xl flex flex-col gap-4 my-auto">
+      <div class="text-center">
+        <span id="result-subtitle" class="text-xs font-black text-amber-300 bg-amber-500/20 px-3 py-1 rounded-full">ROUND 1 結果＆答え合わせ</span>
+        <h2 id="result-title" class="text-xl md:text-2xl font-black text-white mt-2">ラウンド終了！</h2>
+      </div>
+
+      <div id="result-player-cards" class="flex flex-col gap-2.5"></div>
+
+      <button type="button" id="btn-next-round" onclick="handleNextRoundAction()"
+        class="w-full bg-amber-500 hover:bg-amber-400 text-slate-950 font-black py-3.5 rounded-xl text-sm shadow-lg transition">
+        次のラウンドへ進む
+      </button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ★ ここにあなたの Firebase 設定（firebaseConfig）を貼り付けてください ★
+    // =========================================================================
+    const firebaseConfig = {
+      apiKey: "AIzaSyXXXXXXXXXXXXXXXXXXXX",
+      authDomain: "mission-daifugo.firebaseapp.com",
+      databaseURL: "https://mission-daifugo-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "mission-daifugo",
+      storageBucket: "mission-daifugo.firebasestorage.app",
+      messagingSenderId: "123456789012",
+      appId: "1:123456789012:web:abcdef123456"
+    };
+
+    // =========================================================================
+    // BGM プレイヤー制御（MusMus-BGM-065.mp3 / bgm.mp3 両対応）
+    // =========================================================================
+    const bgmAudio = document.getElementById('bgm-audio');
+    let bgmEnabled = true;
+    let bgmVolume = 0.35;
+    let bgmSourceIndex = 0;
+    const BGM_CANDIDATE_FILES = ['bgm.mp3', 'MusMus-BGM-065.mp3'];
+
+    function initBgm() {
+      bgmAudio.volume = bgmVolume;
+      bgmAudio.src = BGM_CANDIDATE_FILES[0];
+      bgmAudio.addEventListener('error', () => {
+        if (bgmSourceIndex + 1 < BGM_CANDIDATE_FILES.length) {
+          bgmSourceIndex++;
+          bgmAudio.src = BGM_CANDIDATE_FILES[bgmSourceIndex];
+          if (bgmEnabled) {
+            bgmAudio.play().catch(() => {});
+          }
+        }
+      });
+    }
+
+    function tryPlayBgm() {
+      if (!bgmEnabled) return;
+      if (bgmAudio.paused) {
+        bgmAudio.play().catch(() => {});
+      }
+    }
+
+    function toggleBgm() {
+      bgmEnabled = !bgmEnabled;
+      if (bgmEnabled) {
+        bgmAudio.play().catch(() => {});
+      } else {
+        bgmAudio.pause();
+      }
+      updateBgmUi();
+    }
+
+    function setBgmVolume(val) {
+      bgmVolume = Math.max(0, Math.min(1, Number(val) / 100));
+      bgmAudio.volume = bgmVolume;
+      const tVol = document.getElementById('title-bgm-vol');
+      const sVol = document.getElementById('setting-bgm-vol');
+      if (tVol) tVol.value = val;
+      if (sVol) sVol.value = val;
+      if (bgmVolume > 0 && !bgmEnabled) {
+        bgmEnabled = true;
+        bgmAudio.play().catch(() => {});
+      }
+      updateBgmUi();
+    }
+
+    function updateBgmUi() {
+      const titleBtn = document.getElementById('title-bgm-btn');
+      const headerBtn = document.getElementById('btn-header-bgm');
+      const settingBtn = document.getElementById('setting-bgm-toggle');
+      if (titleBtn) {
+        titleBtn.textContent = bgmEnabled ? '🔊 BGM: ON' : '🔇 BGM: OFF';
+      }
+      if (headerBtn) {
+        headerBtn.textContent = bgmEnabled ? '🔊' : '🔇';
+      }
+      if (settingBtn) {
+        settingBtn.textContent = bgmEnabled ? 'ON' : 'OFF';
+        settingBtn.className = bgmEnabled
+          ? 'px-3 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white'
+          : 'px-3 py-1 rounded-lg text-xs font-black bg-slate-700 text-slate-300';
+      }
+    }
+
+    // 初回ユーザー操作で確実にBGM再生開始
+    document.addEventListener('pointerdown', () => {
+      tryPlayBgm();
+    }, { once: true });
+
+    initBgm();
+
+    // =========================================================================
+    // Firebase 初期化
+    // =========================================================================
+    let db = null;
+    let isFirebaseReady = false;
+
+    function initFirebase() {
+      const badge = document.getElementById('firebase-status-badge');
+      const isPlaceholder = !firebaseConfig.apiKey || firebaseConfig.apiKey.includes('XXXX');
+      if (isPlaceholder || typeof firebase === 'undefined') {
+        badge.textContent = '🟡 ローカルモード（Firebase未設定）';
+        badge.className = 'bg-amber-950/80 border border-amber-400/40 text-amber-300 text-[11px] font-bold px-2.5 py-1 rounded-full';
+        return;
+      }
+      try {
+        if (!firebase.apps.length) {
+          firebase.initializeApp(firebaseConfig);
+        }
+        db = firebase.database();
+        isFirebaseReady = true;
+        badge.textContent = '🟢 Firebase接続済み: オンライン対戦可能';
+        badge.className = 'bg-emerald-950/90 border border-emerald-400/50 text-emerald-300 text-[11px] font-bold px-2.5 py-1 rounded-full';
+      } catch (e) {
+        console.error(e);
+        badge.textContent = '🔴 Firebase接続エラー';
+        badge.className = 'bg-rose-950 border border-rose-400/50 text-rose-300 text-[11px] font-bold px-2.5 py-1 rounded-full';
+      }
+    }
+
+    // =========================================================================
+    // 12種類の特殊ルール（役）定義
+    // =========================================================================
+    const ALL_SPECIAL_RULES = [
+      { id: 'cut8', name: '8切り', icon: '✂️', desc: '8を含む出し方で場が流れ再び自分のターン' },
+      { id: 'pass7', name: '7渡し', icon: '🎁', desc: '7を出した枚数分、次の人に手札を渡す' },
+      { id: 'discard10', name: '10捨て', icon: '🗑️', desc: '10を出した枚数分、自分の不要札を捨てる' },
+      { id: 'rev4', name: '革命', icon: '🔥', desc: '同じ数字4枚出しで強さ逆転' },
+      { id: 'spade3', name: 'スペ3返し', icon: '♠️', desc: 'ジョーカー単体に♠3単体で場が流れる' },
+      { id: 'miyakoochi', name: '都落ち', icon: '👑', desc: '前回1位が今回1位を逃すと即最下位' },
+      { id: 'jback', name: '11バック', icon: '🔄', desc: 'Jを出すと場が流れるまで一時的に強さ逆転' },
+      { id: 'skip5', name: '5スキップ', icon: '⏭️', desc: '5を出した枚数分、次の人の手番を飛ばす' },
+      { id: 'reverse9', name: '9リバース', icon: '🔃', desc: '9を出すとターンの回る順番が逆転する' },
+      { id: 'qbomber', name: 'Qボンバー', icon: '💣', desc: 'Qを出すと数字を1つ指定し全員から追放' },
+      { id: 'shuffle6', name: '6シャッフル', icon: '🔀', desc: '6を出すと相手1人と手札を1枚ランダム交換' },
+      { id: 'bind', name: 'スート縛り', icon: '🔒', desc: '同じマークが2回連続で出るとそのマーク限定に' }
+    ];
+
+    // =========================================================================
+    // 個人ミッション定義（有効ルールに応じて自動抽出）
+    // =========================================================================
+    const ALL_MISSIONS = [
+      { id: 'pair_finish', stars: 1, bonus: 1, name: 'ペアマスター', desc: '最後の上がりを「2枚出し（ペア）」で決める', reqRule: null },
+      { id: 'no_pass', stars: 1, bonus: 1, name: 'クリーンファイト', desc: '試合中、一度も「パス」をせずに上がる', reqRule: null },
+      { id: 'last_cut8', stars: 1, bonus: 1, name: 'ラストカット', desc: '自分の「8切り」直後のターンで上がる', reqRule: 'cut8' },
+      { id: 'weak_finish', stars: 2, bonus: 2, name: 'フィニッシュブロー', desc: '「3」または「4」を最後に出して上がる', reqRule: null },
+      { id: 'no_power', stars: 2, bonus: 2, name: '省エネ勝利', desc: '「2」と「ジョーカー」を一度も場に出さずに上がる', reqRule: null },
+      { id: 'joker_finish', stars: 2, bonus: 2, name: 'トリックスター', desc: '「ジョーカー」を最後に出して上がる', reqRule: null },
+      { id: 'seven_twice', stars: 2, bonus: 2, name: 'ラッキーセブン', desc: '「7渡し」を2回以上発動させて上がる', reqRule: 'pass7' },
+      { id: 'ten_twice', stars: 2, bonus: 2, name: '断捨離マスター', desc: '「10捨て」を2回以上発動させて上がる', reqRule: 'discard10' },
+      { id: 'jback_win', stars: 2, bonus: 2, name: '一時逆転劇', desc: '自分が「11バック」を発動したターン中に上がる', reqRule: 'jback' },
+      { id: 'bomber_win', stars: 2, bonus: 2, name: '爆破処理班', desc: '「Qボンバー」を発動した試合で上がる', reqRule: 'qbomber' },
+      { id: 'rev_keep', stars: 3, bonus: 4, name: '革命の覇者', desc: '自分が起こした革命が継続している状態で上がる', reqRule: 'rev4' },
+      { id: 'triple_finish', stars: 3, bonus: 4, name: 'トリプルフィニッシュ', desc: '最後の上がりを「3枚出し」で決める', reqRule: null },
+      { id: 'spade3_win', stars: 3, bonus: 4, name: 'スペ3の奇跡', desc: '「スペ3返し」を決めた上で上がる', reqRule: 'spade3' },
+      { id: 'no_action', stars: 3, bonus: 4, name: 'ノーアクション', desc: '特殊効果（8切り/7/10/革命/J/5/9/Q/6）を一度も発動せず上がる', reqRule: null }
+    ];
+
+    // =========================================================================
+    // ゲーム状態管理
+    // =========================================================================
+    let ruleChangeMode = 'random'; // 'random' | 'all' | 'custom'
+    let customEnabledRules = {
+      cut8: true, pass7: true, discard10: true, rev4: true, spade3: true, miyakoochi: true,
+      jback: true, skip5: true, reverse9: false, qbomber: false, shuffle6: false, bind: false
+    };
+    let showRemainingCardsFeature = true;
+    let totalRounds = 3;
+
+    let isOnlineMode = false;
+    let roomId = null;
+    let myPlayerId = 'p0';
+    let isHost = true;
+    let roomListener = null;
+
+    let gameState = null;
+    let selectedHandIndices = [];
+    let pendingSpecialMode = null; // null | { type: 'pass7'|'discard10', count: number, playedCards: [] }
+    let selectedDraftMissionId = null;
+    let missionModalRenderedForRound = -1;
+    let lastShownCutinId = null;
+    let newlyReceivedCardKeys = new Set();
+
+    // =========================================================================
+    // 画面遷移・設定UI
+    // =========================================================================
+    function getMyName() {
+      const val = document.getElementById('input-player-name').value.trim();
+      return val || 'あなた';
+    }
+
+    function showScreen(id) {
+      ['screen-title', 'screen-online', 'screen-game'].forEach(s => {
+        document.getElementById(s).classList.add('hidden');
+      });
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function backToTitle() {
+      if (roomListener && roomId && db) {
+        db.ref('rooms/' + roomId).off('value', roomListener);
+        roomListener = null;
+      }
+      isOnlineMode = false;
+      roomId = null;
+      showScreen('screen-title');
+    }
+
+    function openSettingsModal() {
+      renderSettingsUi();
+      document.getElementById('modal-settings').classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('modal-settings').classList.add('hidden');
+      updateTitleRuleLabel();
+    }
+
+    function setRuleChangeMode(mode) {
+      ruleChangeMode = mode;
+      renderSettingsUi();
+      updateTitleRuleLabel();
+    }
+
+    function toggleCustomRule(ruleId) {
+      customEnabledRules[ruleId] = !customEnabledRules[ruleId];
+      if (ruleChangeMode !== 'custom') {
+        ruleChangeMode = 'custom';
+      }
+      renderSettingsUi();
+      updateTitleRuleLabel();
+    }
+
+    function updateTitleRuleLabel() {
+      const el = document.getElementById('title-rule-mode-label');
+      if (!el) return;
+      if (ruleChangeMode === 'random') el.textContent = '🎲 試合ごとにランダム選出';
+      else if (ruleChangeMode === 'all') el.textContent = '🔥 全12役有効';
+      else {
+        const cnt = Object.values(customEnabledRules).filter(Boolean).length;
+        el.textContent = `🛠️ カスタム固定（${cnt}役有効）`;
+      }
+    }
+
+    function toggleRemainingCardsFeature() {
+      showRemainingCardsFeature = !showRemainingCardsFeature;
+      const btn = document.getElementById('btn-remaining-cards');
+      if (btn) btn.classList.toggle('hidden', !showRemainingCardsFeature);
+      renderSettingsUi();
+    }
+
+    function changeTotalRounds(val) {
+      totalRounds = Number(val) || 3;
+    }
+
+    function renderSettingsUi() {
+      ['random', 'all', 'custom'].forEach(m => {
+        const btn = document.getElementById('mode-btn-' + m);
+        if (!btn) return;
+        if (ruleChangeMode === m) {
+          btn.className = 'p-2.5 rounded-xl border-2 border-amber-400 bg-amber-500/20 text-left transition';
+        } else {
+          btn.className = 'p-2.5 rounded-xl border border-white/15 bg-slate-800/70 text-left transition hover:bg-slate-800';
+        }
+      });
+
+      const list = document.getElementById('settings-rules-list');
+      list.innerHTML = ALL_SPECIAL_RULES.map(r => {
+        const checked = ruleChangeMode === 'all' ? true : !!customEnabledRules[r.id];
+        return `
+          <div onclick="toggleCustomRule('${r.id}')"
+            class="flex items-start gap-2 p-2 rounded-xl border cursor-pointer transition ${checked ? 'bg-emerald-950/60 border-emerald-400/50' : 'bg-slate-900/80 border-white/10 opacity-60'}">
+            <input type="checkbox" ${checked ? 'checked' : ''} class="mt-1 accent-amber-400 pointer-events-none" />
+            <div class="min-w-0">
+              <div class="text-xs font-black text-white">${r.icon} ${r.name}</div>
+              <div class="text-[10px] text-slate-300 leading-tight">${r.desc}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const remBtn = document.getElementById('setting-remaining-toggle');
+      if (remBtn) {
+        remBtn.textContent = showRemainingCardsFeature ? 'ON' : 'OFF';
+        remBtn.className = showRemainingCardsFeature
+          ? 'px-3 py-1 rounded-lg text-xs font-black bg-sky-600 text-white'
+          : 'px-3 py-1 rounded-lg text-xs font-black bg-slate-700 text-slate-300';
+      }
+      updateBgmUi();
+    }
+
+    // =========================================================================
+    // トランプデッキ生成・強さ計算
+    // =========================================================================
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const RANK_LABELS = {
+      3: '3', 4: '4', 5: '5', 6: '6', 7: '7', 8: '8', 9: '9',
+      10: '10', 11: 'J', 12: 'Q', 13: 'K', 14: 'A', 15: '2', 99: 'JK'
+    };
+
+    function createDeck() {
+      const deck = [];
+      let id = 1;
+      for (const suit of SUITS) {
+        for (let rank = 3; rank <= 15; rank++) {
+          deck.push({ id: id++, suit, rank, isJoker: false });
+        }
+      }
+      deck.push({ id: id++, suit: 'JOKER', rank: 99, isJoker: true });
+      for (let i = deck.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [deck[i], deck[j]] = [deck[j], deck[i]];
+      }
+      return deck;
+    }
+
+    function cardKey(c) {
+      return c.isJoker ? 'JOKER' : `${c.suit}${c.rank}`;
+    }
+
+    function formatCardText(c) {
+      if (c.isJoker) return '🃏JK';
+      return `${c.suit}${RANK_LABELS[c.rank]}`;
+    }
+
+    function sortHand(cards, isReversed) {
+      return [...cards].sort((a, b) => {
+        if (a.isJoker) return 1;
+        if (b.isJoker) return -1;
+        const diff = isReversed ? (b.rank - a.rank) : (a.rank - b.rank);
+        if (diff !== 0) return diff;
+        return SUITS.indexOf(a.suit) - SUITS.indexOf(b.suit);
+      });
+    }
+
+    function isStrengthReversed(state) {
+      return Boolean(state.isRevolution) !== Boolean(state.isJBack);
+    }
+
+    // =========================================================================
+    // ソロ対戦の開始
+    // =========================================================================
+    function startSoloMode() {
+      tryPlayBgm();
+      isOnlineMode = false;
+      isHost = true;
+      myPlayerId = 'p0';
+      const players = [
+        { id: 'p0', name: getMyName(), isCpu: false, score: 0, rankTitle: '平民', hand: [], mission: null, missionChoices: [], finishedOrder: null, stats: {} },
+        { id: 'p1', name: 'アオイ(CPU)', isCpu: true, score: 0, rankTitle: '平民', hand: [], mission: null, missionChoices: [], finishedOrder: null, stats: {} },
+        { id: 'p2', name: 'レン(CPU)', isCpu: true, score: 0, rankTitle: '平民', hand: [], mission: null, missionChoices: [], finishedOrder: null, stats: {} },
+        { id: 'p3', name: 'ミオ(CPU)', isCpu: true, score: 0, rankTitle: '平民', hand: [], mission: null, missionChoices: [], finishedOrder: null, stats: {} }
+      ];
+      gameState = {
+        round: 1,
+        totalRounds,
+        phase: 'mission_draft',
+        players,
+        activeRules: [],
+        turnIndex: 0,
+        direction: 1,
+        fieldCards: [],
+        fieldOwnerIndex: -1,
+        passCount: 0,
+        isRevolution: false,
+        revOwnerIndex: -1,
+        isJBack: false,
+        jBackOwnerIndex: -1,
+        boundSuit: null,
+        discardedCards: [],
+        tenDiscards: [],
+        finishedCount: 0,
+        logs: [],
+        cutin: null
+      };
+      setupNewRound(gameState);
+      showScreen('screen-game');
+      renderAll();
+    }
+
+    // =========================================================================
+    // オンライン対戦ロビー＆Firebase同期
+    // =========================================================================
+    function openOnlineMenu() {
+      tryPlayBgm();
+      if (!isFirebaseReady) {
+        alert('Firebaseが未設定のためローカルモードになっています。HTML内の firebaseConfig にご自身の設定値を貼り付けて保存するとオンライン対戦が可能になります！');
+        return;
+      }
+      showScreen('screen-online');
+      document.getElementById('online-entry-box').classList.remove('hidden');
+      document.getElementById('online-lobby-box').classList.add('hidden');
+    }
+
+    function createOnlineRoom() {
+      if (!isFirebaseReady) return;
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      roomId = code;
+      isOnlineMode = true;
+      isHost = true;
+      myPlayerId = 'p_' + Math.random().toString(36).slice(2, 8);
+
+      const initialLobby = {
+        status: 'lobby',
+        hostId: myPlayerId,
+        ruleChangeMode,
+        customEnabledRules,
+        totalRounds,
+        lobbyPlayers: {
+          [myPlayerId]: { id: myPlayerId, name: getMyName(), joinedAt: Date.now() }
+        }
+      };
+
+      db.ref('rooms/' + roomId).set(initialLobby).then(() => {
+        enterLobbyView();
+        subscribeRoom(roomId);
+      });
+    }
+
+    function joinOnlineRoom(presetId) {
+      if (!isFirebaseReady) return;
+      const inputId = presetId || document.getElementById('input-room-id').value.trim();
+      if (!/^\d{6}$/.test(inputId)) {
+        alert('6桁のルームIDを入力してください');
+        return;
+      }
+      roomId = inputId;
+      isOnlineMode = true;
+      isHost = false;
+      myPlayerId = 'p_' + Math.random().toString(36).slice(2, 8);
+
+      db.ref('rooms/' + roomId).once('value').then(snap => {
+        const data = snap.val();
+        if (!data) {
+          alert('指定されたルームが見つかりません。IDを確認してください。');
+          return;
+        }
+        if (data.status !== 'lobby') {
+          alert('このルームはすでにゲームを開始しています。');
+          return;
+        }
+        const existing = data.lobbyPlayers ? Object.keys(data.lobbyPlayers).length : 0;
+        if (existing >= 4) {
+          alert('このルームは満員（4人）です。');
+          return;
+        }
+        db.ref(`rooms/${roomId}/lobbyPlayers/${myPlayerId}`).set({
+          id: myPlayerId,
+          name: getMyName(),
+          joinedAt: Date.now()
+        }).then(() => {
+          enterLobbyView();
+          subscribeRoom(roomId);
+        });
+      });
+    }
+
+    function enterLobbyView() {
+      document.getElementById('online-entry-box').classList.add('hidden');
+      document.getElementById('online-lobby-box').classList.remove('hidden');
+      document.getElementById('lobby-room-id').textContent = roomId;
+      document.getElementById('btn-start-online-game').classList.toggle('hidden', !isHost);
+      document.getElementById('lobby-guest-wait-msg').classList.toggle('hidden', isHost);
+    }
+
+    function copyRoomId() {
+      if (!roomId) return;
+      navigator.clipboard.writeText(roomId).then(() => alert('ルームID「' + roomId + '」をコピーしました！'));
+    }
+
+    function copyInviteUrl() {
+      if (!roomId) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', roomId);
+      navigator.clipboard.writeText(url.toString()).then(() => {
+        alert('招待URLをコピーしました！友達に送ってください。\n' + url.toString());
+      });
+    }
+
+    function subscribeRoom(id) {
+      if (roomListener && db) {
+        db.ref('rooms/' + id).off('value', roomListener);
+      }
+      roomListener = db.ref('rooms/' + id).on('value', snap => {
+        const data = snap.val();
+        if (!data) return;
+
+        if (data.status === 'lobby') {
+          const listObj = data.lobbyPlayers || {};
+          const members = Object.values(listObj).sort((a, b) => a.joinedAt - b.joinedAt);
+          document.getElementById('lobby-count').textContent = `${members.length} / 4人`;
+          document.getElementById('lobby-player-list').innerHTML = members.map((m, idx) => `
+            <div class="flex items-center justify-between bg-slate-800/90 px-3 py-2 rounded-xl border border-white/10">
+              <span class="text-xs font-black text-white">${idx === 0 ? '👑 ' : '👤 '}${escapeHtml(m.name)}</span>
+              <span class="text-[10px] font-bold text-emerald-300">${m.id === myPlayerId ? 'あなた' : '参加中'}</span>
+            </div>
+          `).join('');
+          return;
+        }
+
+        if (data.status === 'playing' && data.gameState) {
+          gameState = normalizeFirebaseGameState(data.gameState);
+          if (document.getElementById('screen-game').classList.contains('hidden')) {
+            showScreen('screen-game');
+          }
+          // ホスト側：全員のミッション選択が完了したら自動で対戦フェーズへ遷移
+          if (isHost && gameState.phase === 'mission_draft') {
+            const allPicked = gameState.players.every(p => p.mission && p.mission.id);
+            if (allPicked) {
+              gameState.phase = 'playing';
+              addLog(gameState, '🎯 全員のミッション決定！ラウンド開始！');
+              pushGameStateToFirebase();
+              return;
+            }
+          }
+          renderAll();
+          maybeTriggerCpuTurn();
+        }
+      });
+    }
+
+    function normalizeFirebaseGameState(gs) {
+      gs.players = (gs.players || []).map(p => ({
+        ...p,
+        hand: p.hand || [],
+        missionChoices: p.missionChoices || [],
+        stats: p.stats || {}
+      }));
+      gs.activeRules = gs.activeRules || [];
+      gs.fieldCards = gs.fieldCards || [];
+      gs.discardedCards = gs.discardedCards || [];
+      gs.tenDiscards = gs.tenDiscards || [];
+      gs.logs = gs.logs || [];
+      return gs;
+    }
+
+    function startOnlineGameAsHost() {
+      if (!isHost || !roomId || !db) return;
+      db.ref('rooms/' + roomId).once('value').then(snap => {
+        const data = snap.val();
+        if (!data) return;
+        const members = Object.values(data.lobbyPlayers || {}).sort((a, b) => a.joinedAt - b.joinedAt);
+        const players = members.map(m => ({
+          id: m.id,
+          name: m.name,
+          isCpu: false,
+          score: 0,
+          rankTitle: '平民',
+          hand: [],
+          mission: null,
+          missionChoices: [],
+          finishedOrder: null,
+          stats: {}
+        }));
+        const cpuNames = ['アオイ(CPU)', 'レン(CPU)', 'ミオ(CPU)'];
+        let cpuIdx = 0;
+        while (players.length < 4) {
+          players.push({
+            id: 'cpu_' + cpuIdx,
+            name: cpuNames[cpuIdx],
+            isCpu: true,
+            score: 0,
+            rankTitle: '平民',
+            hand: [],
+            mission: null,
+            missionChoices: [],
+            finishedOrder: null,
+            stats: {}
+          });
+          cpuIdx++;
+        }
+
+        gameState = {
+          round: 1,
+          totalRounds: data.totalRounds || totalRounds,
+          phase: 'mission_draft',
+          players,
+          activeRules: [],
+          turnIndex: 0,
+          direction: 1,
+          fieldCards: [],
+          fieldOwnerIndex: -1,
+          passCount: 0,
+          isRevolution: false,
+          revOwnerIndex: -1,
+          isJBack: false,
+          jBackOwnerIndex: -1,
+          boundSuit: null,
+          discardedCards: [],
+          tenDiscards: [],
+          finishedCount: 0,
+          logs: [],
+          cutin: null
+        };
+        setupNewRound(gameState);
+
+        db.ref('rooms/' + roomId).update({
+          status: 'playing',
+          gameState
+        });
+      });
+    }
+
+    function pushGameStateToFirebase() {
+      if (!isOnlineMode || !roomId || !db) return;
+      db.ref(`rooms/${roomId}/gameState`).set(gameState);
+    }
+
+    // =========================================================================
+    // ラウンド初期化・役選出・ミッションドラフト配布
+    // =========================================================================
+    function pickActiveRulesForRound() {
+      if (ruleChangeMode === 'all') {
+        return ALL_SPECIAL_RULES.map(r => r.id);
+      }
+      if (ruleChangeMode === 'custom') {
+        const chosen = ALL_SPECIAL_RULES.filter(r => customEnabledRules[r.id]).map(r => r.id);
+        return chosen.length > 0 ? chosen : ['cut8', 'rev4'];
+      }
+      // random: 毎回5〜6個の役をランダム選出
+      const shuffled = [...ALL_SPECIAL_RULES].sort(() => Math.random() - 0.5);
+      const count = 5 + Math.floor(Math.random() * 2);
+      return shuffled.slice(0, count).map(r => r.id);
+    }
+
+    function hasRule(state, ruleId) {
+      return (state.activeRules || []).includes(ruleId);
+    }
+
+    function setupNewRound(state) {
+      state.phase = 'mission_draft';
+      state.activeRules = pickActiveRulesForRound();
+      state.direction = 1;
+      state.fieldCards = [];
+      state.fieldOwnerIndex = -1;
+      state.passCount = 0;
+      state.isRevolution = false;
+      state.revOwnerIndex = -1;
+      state.isJBack = false;
+      state.jBackOwnerIndex = -1;
+      state.boundSuit = null;
+      state.discardedCards = [];
+      state.tenDiscards = [];
+      state.finishedCount = 0;
+      state.cutin = null;
+      newlyReceivedCardKeys.clear();
+      selectedHandIndices = [];
+      pendingSpecialMode = null;
+
+      const deck = createDeck();
+      const numPlayers = state.players.length;
+      state.players.forEach(p => {
+        p.hand = [];
+        p.mission = null;
+        p.missionChoices = [];
+        p.finishedOrder = null;
+        p.miyakoochi = false;
+        p.stats = {
+          passCount: 0,
+          usedPowerCard: false,
+          cut8Count: 0,
+          lastWasCut8: false,
+          pass7Count: 0,
+          discard10Count: 0,
+          usedSpecialEffect: false,
+          didSpade3: false,
+          didQBomber: false,
+          lastPlayCount: 0,
+          lastPlayRanks: [],
+          lastPlayHadJoker: false
+        };
+      });
+
+      deck.forEach((card, idx) => {
+        state.players[idx % numPlayers].hand.push(card);
+      });
+
+      // 有効ルールに適合するミッション候補を抽出
+      const validPool = ALL_MISSIONS.filter(m => !m.reqRule || hasRule(state, m.reqRule));
+      const pool = validPool.length >= 3 ? validPool : ALL_MISSIONS;
+
+      let startIdx = 0;
+      state.players.forEach((p, idx) => {
+        p.hand = sortHand(p.hand, false);
+        if (p.hand.some(c => !c.isJoker && c.suit === '♦' && c.rank === 3)) {
+          startIdx = idx;
+        }
+        const choices = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
+        p.missionChoices = choices;
+        if (p.isCpu) {
+          p.mission = choices[Math.floor(Math.random() * choices.length)];
+        }
+      });
+
+      state.turnIndex = startIdx;
+      const ruleNames = state.activeRules.map(id => ALL_SPECIAL_RULES.find(r => r.id === id)?.name).filter(Boolean).join('・');
+      addLog(state, `=== ラウンド ${state.round} 開始！有効役: ${ruleNames} ===`);
+    }
+
+    // =========================================================================
+    // ミッション選択UI＆確定処理（ロック保護付き）
+    // =========================================================================
+    function renderMissionDraftModal() {
+      const modal = document.getElementById('modal-mission-draft');
+      const me = gameState.players.find(p => p.id === myPlayerId) || gameState.players[0];
+      if (!me) return;
+
+      if (gameState.phase !== 'mission_draft') {
+        modal.classList.add('hidden');
+        missionModalRenderedForRound = -1;
+        return;
+      }
+
+      modal.classList.remove('hidden');
+
+      // 同じラウンドですでに描画済みなら選択肢DOMを再生成しない（タップ抜け防止）
+      if (missionModalRenderedForRound !== gameState.round) {
+        missionModalRenderedForRound = gameState.round;
+        selectedDraftMissionId = null;
+
+        document.getElementById('draft-round-tag').textContent = `ROUND ${gameState.round} / ${gameState.totalRounds}`;
+        const ruleNames = gameState.activeRules.map(id => ALL_SPECIAL_RULES.find(r => r.id === id)?.name).filter(Boolean).join(' / ');
+        document.getElementById('draft-active-rules-text').textContent = ruleNames;
+
+        // 初期手札プレビュー
+        const preview = document.getElementById('draft-hand-preview');
+        preview.innerHTML = me.hand.map(c => renderMiniCardHtml(c)).join('');
+
+        // 3択カード生成
+        const container = document.getElementById('draft-options-container');
+        container.innerHTML = (me.missionChoices || []).map(m => {
+          const stars = '★'.repeat(m.stars) + '☆'.repeat(3 - m.stars);
+          return `
+            <div id="mission-opt-${m.id}" data-mid="${m.id}"
+              class="mission-option-card bg-slate-800 hover:bg-slate-750 border-2 border-white/15 rounded-2xl p-3.5 cursor-pointer transition flex flex-col justify-between gap-2">
+              <div>
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-black text-amber-400">${stars}</span>
+                  <span class="bg-amber-500/20 text-amber-300 text-xs font-black px-2 py-0.5 rounded-full">+${m.bonus} pt</span>
+                </div>
+                <div class="text-sm font-black text-white mt-1.5">${escapeHtml(m.name)}</div>
+                <div class="text-xs text-slate-300 mt-1 leading-relaxed">${escapeHtml(m.desc)}</div>
+              </div>
+              <div class="text-[10px] font-bold text-slate-400 text-right">タップで選択</div>
+            </div>
+          `;
+        }).join('');
+
+        container.querySelectorAll('.mission-option-card').forEach(el => {
+          el.addEventListener('click', () => {
+            const mid = el.getAttribute('data-mid');
+            selectDraftMission(mid);
+          });
+        });
+      }
+
+      // すでに自分が確定済みかどうか
+      const alreadyConfirmed = Boolean(me.mission && me.mission.id);
+      document.getElementById('draft-confirm-area').classList.toggle('hidden', alreadyConfirmed);
+      document.getElementById('draft-online-wait-box').classList.toggle('hidden', !alreadyConfirmed || !isOnlineMode);
+
+      if (alreadyConfirmed && isOnlineMode) {
+        const statusList = document.getElementById('draft-online-status-list');
+        statusList.innerHTML = gameState.players.map(p => {
+          const done = Boolean(p.mission && p.mission.id);
+          return `
+            <div class="px-2 py-1.5 rounded-lg border ${done ? 'bg-emerald-900/60 border-emerald-400/50 text-emerald-200' : 'bg-slate-800 border-white/10 text-slate-400'} font-bold truncate">
+              ${done ? '✅' : '⏳'} ${escapeHtml(p.name)}
+            </div>
+          `;
+        }).join('');
+        document.getElementById('btn-host-force-draft').classList.toggle('hidden', !isHost);
+      }
+    }
+
+    function selectDraftMission(mid) {
+      if (selectedDraftMissionId === mid) {
+        // ダブルタップ即確定
+        confirmMissionSelection();
+        return;
+      }
+      selectedDraftMissionId = mid;
+      const me = gameState.players.find(p => p.id === myPlayerId) || gameState.players[0];
+      (me.missionChoices || []).forEach(m => {
+        const card = document.getElementById('mission-opt-' + m.id);
+        if (!card) return;
+        if (m.id === mid) {
+          card.className = 'mission-option-card bg-amber-500/20 border-2 border-amber-400 rounded-2xl p-3.5 cursor-pointer transition flex flex-col justify-between gap-2 shadow-lg scale-[1.02]';
+        } else {
+          card.className = 'mission-option-card bg-slate-800/80 border-2 border-white/10 rounded-2xl p-3.5 cursor-pointer transition flex flex-col justify-between gap-2 opacity-75';
+        }
+      });
+      const chosen = (me.missionChoices || []).find(m => m.id === mid);
+      const btn = document.getElementById('btn-confirm-mission');
+      btn.disabled = false;
+      btn.textContent = chosen ? `「${chosen.name} (+${chosen.bonus}pt)」で決定！` : '決定してゲーム開始！';
+    }
+
+    function confirmMissionSelection() {
+      if (!selectedDraftMissionId) return;
+      const meIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      const me = gameState.players[meIdx >= 0 ? meIdx : 0];
+      const chosen = (me.missionChoices || []).find(m => m.id === selectedDraftMissionId);
+      if (!chosen) return;
+
+      me.mission = chosen;
+
+      if (!isOnlineMode) {
+        gameState.phase = 'playing';
+        document.getElementById('modal-mission-draft').classList.add('hidden');
+        missionModalRenderedForRound = -1;
+        addLog(gameState, `🎯 ${me.name} のミッション決定！対戦スタート！`);
+        renderAll();
+        maybeTriggerCpuTurn();
+      } else {
+        // オンライン時：自分のプレイヤーデータに直接保存
+        db.ref(`rooms/${roomId}/gameState/players/${meIdx}/mission`).set(chosen);
+        renderMissionDraftModal();
+      }
+    }
+
+    function hostForceStartRound() {
+      if (!isHost || !isOnlineMode) return;
+      gameState.players.forEach(p => {
+        if (!p.mission || !p.mission.id) {
+          p.mission = (p.missionChoices && p.missionChoices[0]) || ALL_MISSIONS[0];
+        }
+      });
+      gameState.phase = 'playing';
+      addLog(gameState, '⚡ ホストによりラウンドを開始しました！');
+      pushGameStateToFirebase();
+    }
+
+    // =========================================================================
+    // カード出し可否判定ロジック
+    // =========================================================================
+    function analyzeSelectedCards(cards) {
+      if (!cards || cards.length === 0) return null;
+      const nonJokers = cards.filter(c => !c.isJoker);
+      if (nonJokers.length === 0) {
+        // ジョーカー単体のみ可
+        if (cards.length === 1) {
+          return { valid: true, rank: 99, count: 1, suits: ['JOKER'], isPureJoker: true };
+        }
+        return null;
+      }
+      const baseRank = nonJokers[0].rank;
+      if (!nonJokers.every(c => c.rank === baseRank)) return null;
+      return {
+        valid: true,
+        rank: baseRank,
+        count: cards.length,
+        suits: nonJokers.map(c => c.suit),
+        isPureJoker: false
+      };
+    }
+
+    function canPlayCards(state, cards) {
+      const info = analyzeSelectedCards(cards);
+      if (!info || !info.valid) return false;
+
+      const field = state.fieldCards || [];
+      if (field.length === 0) return true;
+
+      if (cards.length !== field.length) return false;
+
+      const fieldInfo = analyzeSelectedCards(field);
+      if (!fieldInfo) return true;
+
+      // スペ3返し判定（場のジョーカー単体に対して♠3単体）
+      if (hasRule(state, 'spade3') && fieldInfo.isPureJoker && cards.length === 1 && !cards[0].isJoker && cards[0].suit === '♠' && cards[0].rank === 3) {
+        return true;
+      }
+
+      // 場にジョーカー単体が出ている場合はスペ3以外出せない
+      if (fieldInfo.isPureJoker) return false;
+
+      // 自分が出すカードがジョーカー単体なら常に出せる
+      if (info.isPureJoker) return true;
+
+      // スート縛りチェック
+      if (hasRule(state, 'bind') && state.boundSuit) {
+        if (!info.suits.includes(state.boundSuit)) return false;
+      }
+
+      const rev = isStrengthReversed(state);
+      return rev ? (info.rank < fieldInfo.rank) : (info.rank > fieldInfo.rank);
+    }
+
+    // =========================================================================
+    // プレイヤーの手札選択＆プレイ実行
+    // =========================================================================
+    function toggleSelectCard(index) {
+      if (!gameState || gameState.phase !== 'playing') return;
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      if (gameState.turnIndex !== myIdx) return;
+
+      const pos = selectedHandIndices.indexOf(index);
+      if (pos >= 0) {
+        selectedHandIndices.splice(pos, 1);
+      } else {
+        if (pendingSpecialMode) {
+          if (selectedHandIndices.length >= pendingSpecialMode.maxCount) {
+            selectedHandIndices.shift();
+          }
+          selectedHandIndices.push(index);
+        } else {
+          selectedHandIndices.push(index);
+        }
+      }
+      renderMyHand();
+      updateActionButtons();
+    }
+
+    function handlePlayCards() {
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      if (myIdx < 0 || gameState.turnIndex !== myIdx) return;
+      const me = gameState.players[myIdx];
+
+      // 7渡し / 10捨て のカード選択モード確定
+      if (pendingSpecialMode) {
+        const chosenCards = selectedHandIndices.map(i => me.hand[i]).filter(Boolean);
+        if (chosenCards.length !== pendingSpecialMode.maxCount) return;
+
+        // 手札から削除
+        const idSet = new Set(chosenCards.map(c => c.id));
+        me.hand = me.hand.filter(c => !idSet.has(c.id));
+
+        if (pendingSpecialMode.type === 'pass7') {
+          const nextIdx = getNextActivePlayerIndex(gameState, myIdx, 1);
+          if (nextIdx >= 0) {
+            gameState.players[nextIdx].hand.push(...chosenCards);
+            gameState.players[nextIdx].hand = sortHand(gameState.players[nextIdx].hand, isStrengthReversed(gameState));
+            addLog(gameState, `🎁 ${me.name} が ${gameState.players[nextIdx].name} に ${chosenCards.length}枚 渡した！`);
+          }
+        } else if (pendingSpecialMode.type === 'discard10') {
+          gameState.discardedCards.push(...chosenCards);
+          gameState.tenDiscards.push({ playerName: me.name, cards: chosenCards });
+          addLog(gameState, `🗑️ ${me.name} が10捨てで [${chosenCards.map(formatCardText).join(' ')}] を捨てた！`);
+        }
+
+        const savedPostAction = pendingSpecialMode.postAction;
+        pendingSpecialMode = null;
+        selectedHandIndices = [];
+
+        if (me.hand.length === 0) {
+          handlePlayerFinished(gameState, myIdx, true);
+          syncOrContinue();
+          return;
+        }
+        finalizeAfterEffects(gameState, myIdx, savedPostAction);
+        return;
+      }
+
+      // 通常のカード出し
+      const chosenCards = selectedHandIndices.map(i => me.hand[i]).filter(Boolean);
+      if (!canPlayCards(gameState, chosenCards)) return;
+
+      selectedHandIndices = [];
+      executePlayMove(gameState, myIdx, chosenCards);
+    }
+
+    function handlePass() {
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      if (myIdx < 0 || gameState.turnIndex !== myIdx || pendingSpecialMode) return;
+      selectedHandIndices = [];
+      executePassMove(gameState, myIdx);
+    }
+
+    // =========================================================================
+    // カード提出・12種の役処理エンジン
+    // =========================================================================
+    function executePassMove(state, pIdx) {
+      const p = state.players[pIdx];
+      p.stats.passCount = (p.stats.passCount || 0) + 1;
+      state.passCount = (state.passCount || 0) + 1;
+      addLog(state, `💬 ${p.name} はパスした`);
+
+      const activePlayers = state.players.filter(pl => pl.finishedOrder === null);
+      // 親以外全員がパスしたら場が流れる
+      if (state.passCount >= Math.max(1, activePlayers.length - 1)) {
+        clearField(state, state.fieldOwnerIndex >= 0 ? state.fieldOwnerIndex : pIdx, '全員パスで場が流れた！');
+      } else {
+        state.turnIndex = getNextActivePlayerIndex(state, pIdx, 1);
+      }
+      syncOrContinue();
+    }
+
+    function executePlayMove(state, pIdx, cards, overrideTargetIdx = null, overrideBombRank = null) {
+      const p = state.players[pIdx];
+      const info = analyzeSelectedCards(cards);
+      const prevField = state.fieldCards || [];
+      const prevFieldInfo = prevField.length > 0 ? analyzeSelectedCards(prevField) : null;
+
+      // 統計記録
+      if (cards.some(c => c.isJoker || c.rank === 15)) {
+        p.stats.usedPowerCard = true;
+      }
+      p.stats.lastPlayCount = cards.length;
+      p.stats.lastPlayRanks = cards.filter(c => !c.isJoker).map(c => c.rank);
+      p.stats.lastPlayHadJoker = cards.some(c => c.isJoker);
+      p.stats.lastWasCut8 = false;
+
+      // 手札からカード削除
+      const idSet = new Set(cards.map(c => c.id));
+      p.hand = p.hand.filter(c => !idSet.has(c.id));
+
+      // スート縛り判定（場が流れない場合）
+      if (hasRule(state, 'bind') && prevFieldInfo && !prevFieldInfo.isPureJoker && !info.isPureJoker && !state.boundSuit) {
+        const common = prevFieldInfo.suits.find(s => info.suits.includes(s));
+        if (common) {
+          state.boundSuit = common;
+          addLog(state, `🔒 スート縛り発生！（${common} マーク限定）`);
+        }
+      }
+
+      // 場に出す
+      if (prevField.length > 0) {
+        state.discardedCards.push(...prevField);
+      }
+      state.fieldCards = cards;
+      state.fieldOwnerIndex = pIdx;
+      state.passCount = 0;
+
+      addLog(state, `🃏 ${p.name} が [${cards.map(formatCardText).join(' ')}] を出した`);
+
+      // 特殊役判定
+      const rank = info.rank;
+      let isCut8 = hasRule(state, 'cut8') && rank === 8;
+      let isSpade3 = hasRule(state, 'spade3') && prevFieldInfo && prevFieldInfo.isPureJoker && cards.length === 1 && !cards[0].isJoker && cards[0].suit === '♠' && cards[0].rank === 3;
+      let isRev4 = hasRule(state, 'rev4') && cards.length >= 4;
+      let isJBack = hasRule(state, 'jback') && rank === 11;
+      let isReverse9 = hasRule(state, 'reverse9') && rank === 9;
+      let skipCount = (hasRule(state, 'skip5') && rank === 5) ? cards.length : 0;
+      let isPass7 = hasRule(state, 'pass7') && rank === 7;
+      let isDiscard10 = hasRule(state, 'discard10') && rank === 10;
+      let isQBomber = hasRule(state, 'qbomber') && rank === 12;
+      let isShuffle6 = hasRule(state, 'shuffle6') && rank === 6;
+
+      if (isCut8 || isSpade3 || isRev4 || isJBack || isReverse9 || skipCount > 0 || isPass7 || isDiscard10 || isQBomber || isShuffle6) {
+        p.stats.usedSpecialEffect = true;
+      }
+
+      // 1. 革命
+      if (isRev4) {
+        state.isRevolution = !state.isRevolution;
+        state.revOwnerIndex = state.isRevolution ? pIdx : -1;
+        state.players.forEach(pl => { pl.hand = sortHand(pl.hand, isStrengthReversed(state)); });
+        triggerCutin(state, state.isRevolution ? '🔥 革命発生！強さ逆転！' : '⚡ 革命返し！強さが元に戻った！');
+        addLog(state, state.isRevolution ? `🔥 ${p.name} が革命を起こした！` : `⚡ ${p.name} が革命返し！`);
+      }
+
+      // 2. 11バック
+      if (isJBack) {
+        state.isJBack = !state.isJBack;
+        state.jBackOwnerIndex = pIdx;
+        state.players.forEach(pl => { pl.hand = sortHand(pl.hand, isStrengthReversed(state)); });
+        triggerCutin(state, '🔄 11バック！場が流れるまで強さ逆転！');
+        addLog(state, `🔄 ${p.name} の11バック発動！`);
+      }
+
+      // 3. 9リバース
+      if (isReverse9) {
+        state.direction = (state.direction || 1) * -1;
+        triggerCutin(state, '🔃 9リバース！順番が逆回転！');
+        addLog(state, `🔃 ${p.name} の9リバースで順番が逆転！`);
+      }
+
+      // 4. 5スキップ
+      if (skipCount > 0) {
+        triggerCutin(state, `⏭️ 5スキップ！（${skipCount}人飛ばし）`);
+        addLog(state, `⏭️ ${p.name} の5スキップで ${skipCount}人 飛ばした！`);
+      }
+
+      // 手札が0枚になったら上がり確定（7渡し・10捨て・6シャッフルはスキップ）
+      if (p.hand.length === 0) {
+        if (isCut8) {
+          p.stats.cut8Count = (p.stats.cut8Count || 0) + 1;
+          p.stats.lastWasCut8 = true;
+        }
+        if (isSpade3) p.stats.didSpade3 = true;
+        handlePlayerFinished(state, pIdx, false);
+        syncOrContinue();
+        return;
+      }
+
+      const postAction = {
+        clearFieldAfter: isCut8 || isSpade3,
+        clearReason: isSpade3 ? '♠️ スペ3返し！場が流れた！' : '✂️ 8切り！場が流れた！',
+        skipCount
+      };
+
+      if (isCut8) {
+        p.stats.cut8Count = (p.stats.cut8Count || 0) + 1;
+        p.stats.lastWasCut8 = true;
+        triggerCutin(state, '✂️ 8切り！');
+      }
+      if (isSpade3) {
+        p.stats.didSpade3 = true;
+        triggerCutin(state, '♠️ スペ3返し！');
+      }
+
+      // 5. 7渡し（手札が残っている場合）
+      if (isPass7 && p.hand.length > 0) {
+        p.stats.pass7Count = (p.stats.pass7Count || 0) + 1;
+        const count = Math.min(cards.length, p.hand.length);
+        if (!p.isCpu && p.id === myPlayerId) {
+          pendingSpecialMode = { type: 'pass7', maxCount: count, postAction };
+          selectedHandIndices = [];
+          renderAll();
+          return;
+        } else {
+          // CPU自動選択（弱いカードを渡す）
+          const giveCards = p.hand.slice(0, count);
+          p.hand = p.hand.slice(count);
+          const nextIdx = getNextActivePlayerIndex(state, pIdx, 1);
+          if (nextIdx >= 0) {
+            state.players[nextIdx].hand.push(...giveCards);
+            state.players[nextIdx].hand = sortHand(state.players[nextIdx].hand, isStrengthReversed(state));
+            if (state.players[nextIdx].id === myPlayerId) {
+              giveCards.forEach(c => newlyReceivedCardKeys.add(cardKey(c)));
+            }
+            addLog(state, `🎁 ${p.name} が ${state.players[nextIdx].name} に ${count}枚 渡した`);
+          }
+          if (p.hand.length === 0) {
+            handlePlayerFinished(state, pIdx, true);
+            syncOrContinue();
+            return;
+          }
+        }
+      }
+
+      // 6. 10捨て（手札が残っている場合）
+      if (isDiscard10 && p.hand.length > 0) {
+        p.stats.discard10Count = (p.stats.discard10Count || 0) + 1;
+        const count = Math.min(cards.length, p.hand.length);
+        if (!p.isCpu && p.id === myPlayerId) {
+          pendingSpecialMode = { type: 'discard10', maxCount: count, postAction };
+          selectedHandIndices = [];
+          renderAll();
+          return;
+        } else {
+          const dropCards = p.hand.slice(0, count);
+          p.hand = p.hand.slice(count);
+          state.discardedCards.push(...dropCards);
+          state.tenDiscards.push({ playerName: p.name, cards: dropCards });
+          addLog(state, `🗑️ ${p.name} が10捨てで [${dropCards.map(formatCardText).join(' ')}] を捨てた`);
+          if (p.hand.length === 0) {
+            handlePlayerFinished(state, pIdx, true);
+            syncOrContinue();
+            return;
+          }
+        }
+      }
+
+      // 7. Qボンバー
+      if (isQBomber) {
+        p.stats.didQBomber = true;
+        if (!p.isCpu && p.id === myPlayerId && overrideBombRank === null) {
+          openQBomberModal(postAction);
+          renderAll();
+          return;
+        } else {
+          const targetRank = overrideBombRank !== null ? overrideBombRank : (3 + Math.floor(Math.random() * 13));
+          applyQBomberEffect(state, pIdx, targetRank);
+        }
+      }
+
+      // 8. 6シャッフル
+      if (isShuffle6) {
+        const candidates = state.players
+          .map((pl, idx) => ({ pl, idx }))
+          .filter(x => x.idx !== pIdx && x.pl.finishedOrder === null && x.pl.hand.length > 0);
+        if (candidates.length > 0 && p.hand.length > 0) {
+          if (!p.isCpu && p.id === myPlayerId && overrideTargetIdx === null) {
+            open6ShuffleModal(candidates, postAction);
+            renderAll();
+            return;
+          } else {
+            const targetObj = overrideTargetIdx !== null
+              ? candidates.find(c => c.idx === overrideTargetIdx) || candidates[0]
+              : candidates[Math.floor(Math.random() * candidates.length)];
+            apply6ShuffleEffect(state, pIdx, targetObj.idx);
+          }
+        }
+      }
+
+      finalizeAfterEffects(state, pIdx, postAction);
+    }
+
+    function finalizeAfterEffects(state, pIdx, postAction) {
+      if (checkRoundEnd(state)) {
+        syncOrContinue();
+        return;
+      }
+
+      if (postAction && postAction.clearFieldAfter) {
+        clearField(state, pIdx, postAction.clearReason);
+      } else {
+        const step = 1 + (postAction ? (postAction.skipCount || 0) : 0);
+        state.turnIndex = getNextActivePlayerIndex(state, pIdx, step);
+      }
+      syncOrContinue();
+    }
+
+    // =========================================================================
+    // Qボンバー & 6シャッフル 固有処理
+    // =========================================================================
+    let modalPostActionBuffer = null;
+
+    function openQBomberModal(postAction) {
+      modalPostActionBuffer = postAction;
+      const grid = document.getElementById('qbomber-num-grid');
+      const ranks = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15];
+      grid.innerHTML = ranks.map(r => `
+        <button type="button" onclick="confirmQBomberRank(${r})"
+          class="bg-slate-800 hover:bg-rose-600 border border-white/20 text-white font-black py-2.5 rounded-xl text-sm transition">
+          ${RANK_LABELS[r]}
+        </button>
+      `).join('');
+      document.getElementById('modal-qbomber').classList.remove('hidden');
+    }
+
+    function confirmQBomberRank(rank) {
+      document.getElementById('modal-qbomber').classList.add('hidden');
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      applyQBomberEffect(gameState, myIdx, rank);
+      finalizeAfterEffects(gameState, myIdx, modalPostActionBuffer);
+    }
+
+    function applyQBomberEffect(state, actorIdx, targetRank) {
+      const actor = state.players[actorIdx];
+      let removedTotal = 0;
+      state.players.forEach((pl, idx) => {
+        if (pl.finishedOrder !== null) return;
+        const matched = pl.hand.filter(c => !c.isJoker && c.rank === targetRank);
+        if (matched.length > 0) {
+          pl.hand = pl.hand.filter(c => c.isJoker || c.rank !== targetRank);
+          state.discardedCards.push(...matched);
+          removedTotal += matched.length;
+          if (pl.hand.length === 0) {
+            handlePlayerFinished(state, idx, true);
+          }
+        }
+      });
+      triggerCutin(state, `💣 Qボンバー！「${RANK_LABELS[targetRank]}」を ${removedTotal}枚 追放！`);
+      addLog(state, `💣 ${actor.name} のQボンバー！「${RANK_LABELS[targetRank]}」を全員から計${removedTotal}枚追放！`);
+    }
+
+    function open6ShuffleModal(candidates, postAction) {
+      modalPostActionBuffer = postAction;
+      const list = document.getElementById('shuffle-target-list');
+      list.innerHTML = candidates.map(c => `
+        <button type="button" onclick="confirm6ShuffleTarget(${c.idx})"
+          class="w-full bg-slate-800 hover:bg-sky-600 border border-white/20 text-white font-black py-3 px-4 rounded-xl text-sm flex items-center justify-between transition">
+          <span>👤 ${escapeHtml(c.pl.name)}</span>
+          <span class="text-xs text-sky-300">残り ${c.pl.hand.length}枚</span>
+        </button>
+      `).join('');
+      document.getElementById('modal-6shuffle').classList.remove('hidden');
+    }
+
+    function confirm6ShuffleTarget(targetIdx) {
+      document.getElementById('modal-6shuffle').classList.add('hidden');
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      apply6ShuffleEffect(gameState, myIdx, targetIdx);
+      finalizeAfterEffects(gameState, myIdx, modalPostActionBuffer);
+    }
+
+    function apply6ShuffleEffect(state, p1Idx, p2Idx) {
+      const p1 = state.players[p1Idx];
+      const p2 = state.players[p2Idx];
+      if (!p1 || !p2 || p1.hand.length === 0 || p2.hand.length === 0) return;
+
+      const i1 = Math.floor(Math.random() * p1.hand.length);
+      const i2 = Math.floor(Math.random() * p2.hand.length);
+      const c1 = p1.hand[i1];
+      const c2 = p2.hand[i2];
+
+      p1.hand[i1] = c2;
+      p2.hand[i2] = c1;
+
+      p1.hand = sortHand(p1.hand, isStrengthReversed(state));
+      p2.hand = sortHand(p2.hand, isStrengthReversed(state));
+
+      const myIdx = state.players.findIndex(p => p.id === myPlayerId);
+      if (myIdx === p1Idx || myIdx === p2Idx) {
+        const myGiven = myIdx === p1Idx ? c1 : c2;
+        const myGot = myIdx === p1Idx ? c2 : c1;
+        const partner = myIdx === p1Idx ? p2 : p1;
+        newlyReceivedCardKeys.add(cardKey(myGot));
+
+        const htmlMsg = `
+          <div class="text-xs text-sky-300 mb-1">🔀 6シャッフル交換成立！（相手: ${escapeHtml(partner.name)}）</div>
+          <div class="flex items-center justify-center gap-3 text-base">
+            <span class="bg-rose-950 border border-rose-400/60 text-rose-200 px-2.5 py-1 rounded-lg">渡した: ${formatCardText(myGiven)}</span>
+            <span class="text-amber-400">⇄</span>
+            <span class="bg-sky-950 border border-sky-400 text-sky-200 px-2.5 py-1 rounded-lg">受取: ${formatCardText(myGot)}</span>
+          </div>
+        `;
+        triggerCutin(state, htmlMsg, true);
+        addLog(state, `🔀 6シャッフル！あなた(${formatCardText(myGiven)}) ⇄ ${partner.name}(${formatCardText(myGot)})`);
+      } else {
+        triggerCutin(state, `🔀 6シャッフル！${escapeHtml(p1.name)} ⇄ ${escapeHtml(p2.name)} が1枚交換！`);
+        addLog(state, `🔀 6シャッフル！${p1.name} ⇄ ${p2.name} が手札を1枚交換した`);
+      }
+    }
+
+    // =========================================================================
+    // 場の流し・手番進行・上がり・都落ち判定
+    // =========================================================================
+    function clearField(state, nextOwnerIdx, reasonText) {
+      if (state.fieldCards && state.fieldCards.length > 0) {
+        state.discardedCards.push(...state.fieldCards);
+      }
+      state.fieldCards = [];
+      state.fieldOwnerIndex = -1;
+      state.passCount = 0;
+      state.boundSuit = null;
+
+      if (state.isJBack) {
+        state.isJBack = false;
+        state.jBackOwnerIndex = -1;
+        state.players.forEach(pl => { pl.hand = sortHand(pl.hand, isStrengthReversed(state)); });
+      }
+
+      if (reasonText) addLog(state, reasonText);
+
+      // 次の親がすでに上がっている場合は次の現役プレイヤーへ
+      if (nextOwnerIdx >= 0 && state.players[nextOwnerIdx] && state.players[nextOwnerIdx].finishedOrder === null) {
+        state.turnIndex = nextOwnerIdx;
+      } else {
+        state.turnIndex = getNextActivePlayerIndex(state, nextOwnerIdx >= 0 ? nextOwnerIdx : 0, 1);
+      }
+    }
+
+    function getNextActivePlayerIndex(state, fromIdx, steps) {
+      const n = state.players.length;
+      const dir = state.direction || 1;
+      let curr = fromIdx;
+      let moved = 0;
+      for (let guard = 0; guard < n * 4; guard++) {
+        curr = (curr + dir + n) % n;
+        if (state.players[curr].finishedOrder === null) {
+          moved++;
+          if (moved >= steps) return curr;
+        }
+      }
+      return -1;
+    }
+
+    function handlePlayerFinished(state, pIdx, bySpecialDiscard) {
+      const p = state.players[pIdx];
+      if (p.finishedOrder !== null) return;
+
+      p.finishedBySpecialDiscard = bySpecialDiscard;
+      state.finishedCount = (state.finishedCount || 0) + 1;
+      p.finishedOrder = state.finishedCount;
+      addLog(state, `🎉 ${p.name} が ${p.finishedOrder}位 で上がり！`);
+
+      // 都落ちチェック（前回「大富豪」だった人が1位以外になった瞬間）
+      if (hasRule(state, 'miyakoochi') && state.round > 1) {
+        state.players.forEach((pl, idx) => {
+          if (pl.rankTitle === '大富豪' && pl.finishedOrder === null && p.finishedOrder === 1 && idx !== pIdx) {
+            pl.miyakoochi = true;
+            pl.finishedOrder = state.players.length;
+            state.discardedCards.push(...pl.hand);
+            pl.hand = [];
+            triggerCutin(state, `👑 都落ち発生！${escapeHtml(pl.name)} が強制最下位！`);
+            addLog(state, `👑 都落ち！前大富豪の ${pl.name} が1位を逃し強制最下位に！`);
+          }
+        });
+      }
+
+      checkRoundEnd(state);
+    }
+
+    function checkRoundEnd(state) {
+      const remaining = state.players
+        .map((p, idx) => ({ p, idx }))
+        .filter(x => x.p.finishedOrder === null);
+
+      if (remaining.length <= 1) {
+        if (remaining.length === 1) {
+          const last = remaining[0].p;
+          const usedOrders = new Set(state.players.map(pl => pl.finishedOrder).filter(Boolean));
+          let order = 1;
+          while (usedOrders.has(order)) order++;
+          last.finishedOrder = order;
+          state.discardedCards.push(...last.hand);
+          last.hand = [];
+        }
+        finalizeRoundScoring(state);
+        return true;
+      }
+      return false;
+    }
+
+    // =========================================================================
+    // ミッション達成判定＆ポイント精算
+    // =========================================================================
+    function evaluateMissionSuccess(state, pIdx) {
+      const p = state.players[pIdx];
+      const m = p.mission;
+      if (!m) return false;
+      // 最下位または都落ちはミッション無効
+      if (p.finishedOrder === state.players.length || p.miyakoochi) return false;
+
+      const st = p.stats || {};
+      const byFieldPlay = !p.finishedBySpecialDiscard;
+
+      switch (m.id) {
+        case 'pair_finish':
+          return byFieldPlay && st.lastPlayCount === 2;
+        case 'no_pass':
+          return (st.passCount || 0) === 0;
+        case 'last_cut8':
+          return Boolean(st.lastWasCut8);
+        case 'weak_finish':
+          return byFieldPlay && (st.lastPlayRanks || []).some(r => r === 3 || r === 4);
+        case 'no_power':
+          return !st.usedPowerCard;
+        case 'joker_finish':
+          return byFieldPlay && Boolean(st.lastPlayHadJoker);
+        case 'seven_twice':
+          return (st.pass7Count || 0) >= 2;
+        case 'ten_twice':
+          return (st.discard10Count || 0) >= 2;
+        case 'jback_win':
+          return Boolean(state.isJBack && state.jBackOwnerIndex === pIdx);
+        case 'bomber_win':
+          return Boolean(st.didQBomber);
+        case 'rev_keep':
+          return Boolean(state.isRevolution && state.revOwnerIndex === pIdx);
+        case 'triple_finish':
+          return byFieldPlay && st.lastPlayCount === 3;
+        case 'spade3_win':
+          return Boolean(st.didSpade3);
+        case 'no_action':
+          return !st.usedSpecialEffect;
+        default:
+          return false;
+      }
+    }
+
+    function finalizeRoundScoring(state) {
+      state.phase = 'round_result';
+      const rankPoints = [3, 2, 1, 0];
+      const rankTitles = ['大富豪', '富豪', '貧民', '大貧民'];
+
+      const sorted = [...state.players].sort((a, b) => (a.finishedOrder || 99) - (b.finishedOrder || 99));
+      sorted.forEach((pl, idx) => {
+        const origIdx = state.players.findIndex(x => x.id === pl.id);
+        const basePt = rankPoints[idx] ?? 0;
+        const success = evaluateMissionSuccess(state, origIdx);
+        const bonusPt = success ? (pl.mission?.bonus || 0) : 0;
+
+        pl.lastRoundBasePt = basePt;
+        pl.lastRoundBonusPt = bonusPt;
+        pl.lastRoundMissionSuccess = success;
+        pl.score = (pl.score || 0) + basePt + bonusPt;
+        pl.rankTitle = rankTitles[idx] || '平民';
+      });
+    }
+
+    function handleNextRoundAction() {
+      document.getElementById('modal-result').classList.add('hidden');
+      if (gameState.round >= gameState.totalRounds) {
+        // 最終結果のあとタイトルへ戻る
+        backToTitle();
+        return;
+      }
+      gameState.round += 1;
+      setupNewRound(gameState);
+      if (isOnlineMode) {
+        pushGameStateToFirebase();
+      } else {
+        renderAll();
+      }
+    }
+
+    // =========================================================================
+    // CPU 思考ルーチン
+    // =========================================================================
+    let cpuTimer = null;
+
+    function maybeTriggerCpuTurn() {
+      if (!gameState || gameState.phase !== 'playing') return;
+      if (isOnlineMode && !isHost) return; // オンライン時はホストのみCPUを動かす
+
+      const curr = gameState.players[gameState.turnIndex];
+      if (!curr || !curr.isCpu || curr.finishedOrder !== null) return;
+
+      clearTimeout(cpuTimer);
+      cpuTimer = setTimeout(() => {
+        if (!gameState || gameState.phase !== 'playing') return;
+        const pIdx = gameState.turnIndex;
+        const cpu = gameState.players[pIdx];
+        if (!cpu || !cpu.isCpu) return;
+
+        const move = chooseCpuMove(gameState, cpu);
+        if (move) {
+          executePlayMove(gameState, pIdx, move);
+        } else {
+          executePassMove(gameState, pIdx);
+        }
+      }, 850);
+    }
+
+    function chooseCpuMove(state, cpu) {
+      const hand = cpu.hand || [];
+      if (hand.length === 0) return null;
+
+      // 数字ごとにグループ化
+      const groups = {};
+      const jokers = [];
+      hand.forEach(c => {
+        if (c.isJoker) jokers.push(c);
+        else {
+          groups[c.rank] = groups[c.rank] || [];
+          groups[c.rank].push(c);
+        }
+      });
+
+      const candidates = [];
+      Object.values(groups).forEach(grp => {
+        for (let len = 1; len <= grp.length; len++) {
+          candidates.push(grp.slice(0, len));
+        }
+        if (jokers.length > 0 && grp.length <= 3) {
+          candidates.push([...grp, jokers[0]]);
+        }
+      });
+      if (jokers.length > 0) {
+        candidates.push([jokers[0]]);
+      }
+
+      const validMoves = candidates.filter(cards => canPlayCards(state, cards));
+      if (validMoves.length === 0) return null;
+
+      const rev = isStrengthReversed(state);
+      validMoves.sort((a, b) => {
+        const ra = a.find(c => !c.isJoker)?.rank ?? 99;
+        const rb = b.find(c => !c.isJoker)?.rank ?? 99;
+        return rev ? (rb - ra) : (ra - rb);
+      });
+
+      return validMoves[0];
+    }
+
+    function syncOrContinue() {
+      if (isOnlineMode) {
+        pushGameStateToFirebase();
+      } else {
+        renderAll();
+        maybeTriggerCpuTurn();
+      }
+    }
+
+    // =========================================================================
+    // UI 描画関数群
+    // =========================================================================
+    function renderAll() {
+      if (!gameState) return;
+
+      // ヘッダー情報
+      document.getElementById('round-badge').textContent = `R${gameState.round}/${gameState.totalRounds}`;
+      document.getElementById('rev-badge').classList.toggle('hidden', !gameState.isRevolution);
+      document.getElementById('jback-badge').classList.toggle('hidden', !gameState.isJBack);
+      const bindEl = document.getElementById('bind-badge');
+      bindEl.classList.toggle('hidden', !gameState.boundSuit);
+      if (gameState.boundSuit) bindEl.textContent = `🔒 ${gameState.boundSuit}縛り`;
+
+      document.getElementById('dir-badge').textContent = (gameState.direction || 1) === 1 ? '↻ 時計回り' : '↺ 反時計回り';
+
+      const me = gameState.players.find(p => p.id === myPlayerId) || gameState.players[0];
+      if (me) {
+        document.getElementById('my-rank-badge').textContent = me.rankTitle || '平民';
+        document.getElementById('my-score-badge').textContent = `${me.score || 0} pt`;
+        if (me.mission) {
+          document.getElementById('header-mission-name').textContent = `${me.mission.name} (+${me.mission.bonus}pt)`;
+          const ok = evaluateMissionSuccess(gameState, gameState.players.indexOf(me));
+          const stEl = document.getElementById('header-mission-status');
+          stEl.textContent = ok ? '達成条件OK' : '挑戦中';
+          stEl.className = ok
+            ? 'text-[10px] font-black px-1.5 py-0.5 rounded bg-emerald-500/30 text-emerald-300 shrink-0'
+            : 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 shrink-0';
+        }
+      }
+
+      // 有効役バー
+      const rulesBar = document.getElementById('active-rules-bar');
+      rulesBar.innerHTML = (gameState.activeRules || []).map(id => {
+        const r = ALL_SPECIAL_RULES.find(x => x.id === id);
+        if (!r) return '';
+        return `<span title="${escapeHtml(r.desc)}" class="bg-slate-800 border border-white/15 text-slate-200 text-[10px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap">${r.icon} ${r.name}</span>`;
+      }).join('');
+
+      renderOpponents();
+      renderField();
+      renderTenDiscardHistory();
+      renderLogs();
+      renderMyHand();
+      updateActionButtons();
+      renderCutin();
+
+      // モーダル制御
+      renderMissionDraftModal();
+      if (gameState.phase === 'round_result') {
+        renderResultModal();
+      } else {
+        document.getElementById('modal-result').classList.add('hidden');
+      }
+    }
+
+    function renderOpponents() {
+      const container = document.getElementById('opponents-area');
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      const others = [];
+      for (let i = 1; i < gameState.players.length; i++) {
+        const idx = (myIdx + i) % gameState.players.length;
+        others.push({ p: gameState.players[idx], idx });
+      }
+
+      container.innerHTML = others.map(({ p, idx }) => {
+        const isTurn = gameState.phase === 'playing' && gameState.turnIndex === idx && p.finishedOrder === null;
+        return `
+          <div class="bg-slate-900/90 border-2 ${isTurn ? 'turn-active' : 'border-white/15'} rounded-xl px-2.5 py-1.5 flex items-center justify-between gap-1.5">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1">
+                <span class="text-xs font-black text-white truncate">${escapeHtml(p.name)}</span>
+              </div>
+              <div class="flex items-center gap-1.5 text-[10px] text-slate-400 font-bold">
+                <span>${p.rankTitle || '平民'}</span>
+                <span class="text-amber-400">${p.score || 0}pt</span>
+              </div>
+            </div>
+            <div class="shrink-0 text-right">
+              ${p.finishedOrder !== null
+                ? `<span class="bg-amber-500 text-slate-950 font-black text-[11px] px-2 py-0.5 rounded-full">${p.finishedOrder}位上がり</span>`
+                : `<span class="bg-emerald-950 border border-emerald-400/40 text-emerald-300 font-black text-xs px-2 py-0.5 rounded-lg">🃏 ${p.hand.length}枚</span>`
+              }
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderField() {
+      const ownerLabel = document.getElementById('field-owner-label');
+      const container = document.getElementById('field-cards-container');
+      const field = gameState.fieldCards || [];
+
+      if (field.length === 0) {
+        ownerLabel.textContent = '場：カードなし（親：自由に出せます）';
+        container.innerHTML = `
+          <div class="text-emerald-200/40 text-xs font-bold border-2 border-dashed border-emerald-200/20 rounded-xl px-5 py-3">
+            ここにカードが出ます
+          </div>
+        `;
+        return;
+      }
+
+      const owner = gameState.players[gameState.fieldOwnerIndex];
+      ownerLabel.textContent = `場：${owner ? owner.name : ''} のカード（${field.length}枚出し）`;
+      container.innerHTML = field.map(c => renderFieldCardHtml(c)).join('');
+    }
+
+    function renderTenDiscardHistory() {
+      const box = document.getElementById('ten-discard-history');
+      const list = gameState.tenDiscards || [];
+      if (list.length === 0) {
+        box.innerHTML = '<span class="text-slate-500 text-[10px]">まだありません</span>';
+        return;
+      }
+      const recent = list.slice(-4).reverse();
+      box.innerHTML = recent.map(item => `
+        <span class="bg-rose-950/80 border border-rose-400/40 text-rose-200 text-[10px] font-bold px-2 py-0.5 rounded whitespace-nowrap">
+          ${escapeHtml(item.playerName)}: ${(item.cards || []).map(formatCardText).join(' ')}
+        </span>
+      `).join('');
+    }
+
+    function renderLogs() {
+      const list = document.getElementById('game-log-list');
+      const logs = (gameState.logs || []).slice(-30);
+      list.innerHTML = logs.map(line => `
+        <div class="text-slate-200 border-b border-white/5 pb-0.5">${escapeHtml(line)}</div>
+      `).join('');
+      list.scrollTop = list.scrollHeight;
+
+      const pill = document.getElementById('turn-indicator-pill');
+      const curr = gameState.players[gameState.turnIndex];
+      if (curr) {
+        pill.textContent = curr.id === myPlayerId ? '🔥 あなたの番' : `${curr.name} の番`;
+      }
+    }
+
+    function renderMyHand() {
+      const container = document.getElementById('my-hand-container');
+      const wrapper = document.getElementById('my-hand-wrapper');
+      const me = gameState.players.find(p => p.id === myPlayerId) || gameState.players[0];
+      if (!me) return;
+
+      const hand = me.hand || [];
+      if (hand.length === 0) {
+        container.innerHTML = '<div class="text-xs font-bold text-amber-300 pb-4">手札なし（上がり済み）</div>';
+        return;
+      }
+
+      // 画面幅と枚数から見切れないカード幅・重なりを自動計算
+      const availWidth = Math.max(260, wrapper.clientWidth - 16);
+      const isMobile = window.innerWidth < 768;
+      const cardW = isMobile ? 48 : 60;
+      const cardH = isMobile ? 70 : 88;
+      const n = hand.length;
+
+      let overlap = 0;
+      if (n > 1) {
+        const needed = cardW * n;
+        if (needed > availWidth) {
+          overlap = Math.ceil((needed - availWidth) / (n - 1));
+          overlap = Math.min(overlap, cardW - 18);
+        } else {
+          overlap = -4;
+        }
+      }
+
+      container.innerHTML = hand.map((c, idx) => {
+        const isSel = selectedHandIndices.includes(idx);
+        const selClass = isSel ? (pendingSpecialMode ? 'selected-special' : 'selected') : '';
+        const isNew = newlyReceivedCardKeys.has(cardKey(c));
+        const newClass = isNew ? 'new-received' : '';
+        const marginLeft = idx === 0 ? 0 : -overlap;
+        const isRed = !c.isJoker && (c.suit === '♥' || c.suit === '♦');
+        const colorClass = c.isJoker ? 'text-purple-700' : (isRed ? 'text-rose-600' : 'text-slate-900');
+
+        return `
+          <div onclick="toggleSelectCard(${idx})"
+            style="width:${cardW}px; height:${cardH}px; margin-left:${marginLeft}px; z-index:${idx + 1};"
+            class="hand-card ${selClass} ${newClass} ${colorClass}">
+            ${isNew ? '<span class="absolute -top-2 right-0.5 bg-sky-500 text-white text-[8px] font-black px-1 rounded shadow">NEW</span>' : ''}
+            <div class="text-[11px] md:text-xs font-black leading-none">${c.isJoker ? 'JK' : RANK_LABELS[c.rank]}</div>
+            <div class="text-base md:text-xl text-center leading-none">${c.isJoker ? '🃏' : c.suit}</div>
+            <div class="text-[9px] font-bold text-right leading-none opacity-70">${c.isJoker ? '' : c.suit}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderFieldCardHtml(c) {
+      const isRed = !c.isJoker && (c.suit === '♥' || c.suit === '♦');
+      const colorClass = c.isJoker ? 'text-purple-700' : (isRed ? 'text-rose-600' : 'text-slate-900');
+      return `
+        <div class="field-card ${colorClass}">
+          <div class="text-xs font-black leading-none">${c.isJoker ? 'JK' : RANK_LABELS[c.rank]}</div>
+          <div class="text-lg md:text-2xl text-center leading-none">${c.isJoker ? '🃏' : c.suit}</div>
+          <div class="text-[9px] font-bold text-right leading-none opacity-70">${c.isJoker ? '' : c.suit}</div>
+        </div>
+      `;
+    }
+
+    function renderMiniCardHtml(c) {
+      const isRed = !c.isJoker && (c.suit === '♥' || c.suit === '♦');
+      const colorClass = c.isJoker ? 'text-purple-700' : (isRed ? 'text-rose-600' : 'text-slate-900');
+      return `
+        <span class="bg-white ${colorClass} font-black text-[11px] px-1.5 py-0.5 rounded shadow-sm">
+          ${c.isJoker ? '🃏JK' : `${c.suit}${RANK_LABELS[c.rank]}`}
+        </span>
+      `;
+    }
+
+    function updateActionButtons() {
+      const myIdx = gameState.players.findIndex(p => p.id === myPlayerId);
+      const me = gameState.players[myIdx];
+      const isMyTurn = gameState.phase === 'playing' && gameState.turnIndex === myIdx && me && me.finishedOrder === null;
+
+      const guide = document.getElementById('action-guide-text');
+      const btnPass = document.getElementById('btn-pass');
+      const btnPlay = document.getElementById('btn-play');
+
+      if (!isMyTurn) {
+        const curr = gameState.players[gameState.turnIndex];
+        guide.textContent = curr ? `${curr.name} の思考中...` : '待機中';
+        guide.className = 'text-[11px] font-bold text-slate-400 truncate';
+        btnPass.disabled = true;
+        btnPlay.disabled = true;
+        btnPlay.textContent = 'カードを出す';
+        return;
+      }
+
+      if (pendingSpecialMode) {
+        const label = pendingSpecialMode.type === 'pass7' ? '🎁 7渡し：渡すカード' : '🗑️ 10捨て：捨てるカード';
+        guide.textContent = `${label}を ${pendingSpecialMode.maxCount}枚 選んでください（選択中: ${selectedHandIndices.length}/${pendingSpecialMode.maxCount}）`;
+        guide.className = 'text-[11px] font-black text-sky-300 truncate';
+        btnPass.disabled = true;
+        btnPlay.disabled = selectedHandIndices.length !== pendingSpecialMode.maxCount;
+        btnPlay.textContent = pendingSpecialMode.type === 'pass7' ? 'このカードを渡す' : 'このカードを捨てる';
+        return;
+      }
+
+      guide.textContent = '🔥 あなたのターンです！出すカードを選択';
+      guide.className = 'text-[11px] font-black text-amber-300 truncate';
+      btnPass.disabled = (gameState.fieldCards || []).length === 0;
+      const chosenCards = selectedHandIndices.map(i => me.hand[i]).filter(Boolean);
+      btnPlay.disabled = !canPlayCards(gameState, chosenCards);
+      btnPlay.textContent = chosenCards.length > 0 ? `出す (${chosenCards.length}枚)` : 'カードを出す';
+    }
+
+    // =========================================================================
+    // カットイン・残りカード一覧・リザルト・アラート
+    // =========================================================================
+    function addLog(state, text) {
+      state.logs = state.logs || [];
+      state.logs.push(text);
+      if (state.logs.length > 60) state.logs.shift();
+    }
+
+    function triggerCutin(state, content, isHtml = false) {
+      state.cutin = { id: Date.now() + '_' + Math.random(), content, isHtml };
+    }
+
+    function renderCutin() {
+      if (!gameState || !gameState.cutin) return;
+      if (lastShownCutinId === gameState.cutin.id) return;
+      lastShownCutinId = gameState.cutin.id;
+
+      const banner = document.getElementById('cutin-banner');
+      const inner = document.getElementById('cutin-inner');
+      if (gameState.cutin.isHtml) {
+        inner.innerHTML = gameState.cutin.content;
+      } else {
+        inner.textContent = gameState.cutin.content;
+      }
+      banner.classList.remove('hidden');
+      setTimeout(() => {
+        banner.classList.add('hidden');
+      }, 2400);
+    }
+
+    function showMissionDetailAlert() {
+      const me = gameState?.players?.find(p => p.id === myPlayerId);
+      if (!me || !me.mission) return;
+      alert(`【あなたの個人ミッション】\n${me.mission.name}（ボーナス +${me.mission.bonus}pt）\n\n条件：${me.mission.desc}\n※最下位・都落ちの場合は無効になります。`);
+    }
+
+    function openRemainingCardsModal() {
+      if (!gameState) return;
+      const usedSet = new Set();
+      (gameState.discardedCards || []).forEach(c => usedSet.add(c.id));
+      (gameState.fieldCards || []).forEach(c => usedSet.add(c.id));
+
+      // 全53枚を生成して未使用分をカウント
+      const rankCounts = {};
+      [3,4,5,6,7,8,9,10,11,12,13,14,15].forEach(r => { rankCounts[r] = []; });
+      let jokerLeft = true;
+
+      let id = 1;
+      for (const suit of SUITS) {
+        for (let rank = 3; rank <= 15; rank++) {
+          if (!usedSet.has(id)) {
+            rankCounts[rank].push(suit);
+          }
+          id++;
+        }
+      }
+      if (usedSet.has(id)) jokerLeft = false;
+
+      const grid = document.getElementById('remaining-cards-grid');
+      const items = [3,4,5,6,7,8,9,10,11,12,13,14,15].map(r => {
+        const suits = rankCounts[r];
+        return `
+          <div class="bg-slate-800 border ${suits.length === 0 ? 'border-white/5 opacity-40' : 'border-sky-400/30'} rounded-xl p-2 text-center">
+            <div class="text-sm font-black text-white">${RANK_LABELS[r]}</div>
+            <div class="text-xs font-bold text-amber-300 mt-0.5">残 ${suits.length}枚</div>
+            <div class="text-[10px] text-slate-300 mt-0.5 tracking-tighter">${suits.join(' ') || '-'}</div>
+          </div>
+        `;
+      });
+      items.push(`
+        <div class="bg-slate-800 border ${!jokerLeft ? 'border-white/5 opacity-40' : 'border-purple-400/40'} rounded-xl p-2 text-center">
+          <div class="text-sm font-black text-purple-300">🃏JK</div>
+          <div class="text-xs font-bold text-amber-300 mt-0.5">残 ${jokerLeft ? 1 : 0}枚</div>
+          <div class="text-[10px] text-slate-300 mt-0.5">${jokerLeft ? 'JOKER' : '-'}</div>
+        </div>
+      `);
+      grid.innerHTML = items.join('');
+      document.getElementById('modal-remaining-cards').classList.remove('hidden');
+    }
+
+    function closeRemainingCardsModal() {
+      document.getElementById('modal-remaining-cards').classList.add('hidden');
+    }
+
+    function renderResultModal() {
+      const modal = document.getElementById('modal-result');
+      modal.classList.remove('hidden');
+      const isFinal = gameState.round >= gameState.totalRounds;
+
+      document.getElementById('result-subtitle').textContent = isFinal
+        ? '🏆 全ラウンド終了！最終リザルト'
+        : `ROUND ${gameState.round} / ${gameState.totalRounds} 結果＆ミッション答え合わせ`;
+      document.getElementById('result-title').textContent = isFinal ? '最終順位発表！' : '全員の個人ミッション公開！';
+
+      const sorted = [...gameState.players].sort((a, b) => isFinal ? (b.score - a.score) : ((a.finishedOrder || 99) - (b.finishedOrder || 99)));
+      const container = document.getElementById('result-player-cards');
+      container.innerHTML = sorted.map((p, idx) => {
+        const m = p.mission || { name: 'なし', desc: '', bonus: 0 };
+        const ok = p.lastRoundMissionSuccess;
+        return `
+          <div class="bg-slate-800/95 border ${idx === 0 ? 'border-amber-400' : 'border-white/15'} rounded-2xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="bg-amber-500 text-slate-950 font-black text-xs px-2 py-0.5 rounded">${p.finishedOrder}位 (${p.rankTitle})</span>
+                <span class="text-sm font-black text-white">${escapeHtml(p.name)}</span>
+                ${p.miyakoochi ? '<span class="text-[10px] bg-rose-600 text-white px-1.5 py-0.5 rounded font-bold">都落ち</span>' : ''}
+              </div>
+              <div class="text-xs text-slate-300 mt-1">
+                🎯 ミッション：<span class="font-black text-amber-300">${escapeHtml(m.name)}</span>（${escapeHtml(m.desc)}）
+              </div>
+            </div>
+            <div class="flex sm:flex-col items-center sm:items-end justify-between gap-1 shrink-0">
+              <span class="text-xs font-black px-2.5 py-0.5 rounded-full ${ok ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/50' : 'bg-slate-700 text-slate-400'}">
+                ${ok ? `✅ 達成 (+${p.lastRoundBonusPt}pt)` : '❌ 未達成 (+0pt)'}
+              </span>
+              <span class="text-sm font-black text-amber-400">累計 ${p.score} pt</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const btn = document.getElementById('btn-next-round');
+      if (isOnlineMode && !isHost) {
+        btn.disabled = true;
+        btn.textContent = 'ホストが次のラウンドへ進むのを待っています...';
+      } else {
+        btn.disabled = false;
+        btn.textContent = isFinal ? 'タイトル画面へ戻る' : `次のラウンド（R${gameState.round + 1}）へ進む`;
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    window.addEventListener('resize', () => {
+      if (gameState && gameState.phase === 'playing') {
+        renderMyHand();
+      }
+    });
+
+    // =========================================================================
+    // 起動時初期化＆招待URLパラメータ自動検知
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initFirebase();
+      updateTitleRuleLabel();
+      updateBgmUi();
+
+      const params = new URLSearchParams(window.location.search);
+      const inviteRoom = params.get('room');
+      if (inviteRoom && /^\d{6}$/.test(inviteRoom)) {
+        document.getElementById('input-room-id').value = inviteRoom;
+        if (isFirebaseReady) {
+          showScreen('screen-online');
+        }
+      }
+    });
+  </script>
+</body>
+</html>

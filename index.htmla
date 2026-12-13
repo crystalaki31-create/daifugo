@@ -554,13 +554,14 @@
     // ★ ここにあなたの Firebase 設定（firebaseConfig）を貼り付けてください ★
     // =========================================================================
     const firebaseConfig = {
-      apiKey: "AIzaSyXXXXXXXXXXXXXXXXXXXX",
-      authDomain: "mission-daifugo.firebaseapp.com",
-      databaseURL: "https://mission-daifugo-default-rtdb.asia-southeast1.firebasedatabase.app",
-      projectId: "mission-daifugo",
-      storageBucket: "mission-daifugo.firebasestorage.app",
-      messagingSenderId: "123456789012",
-      appId: "1:123456789012:web:abcdef123456"
+      const firebaseConfig = {
+      apiKey:  "AIzaSyD5zcjMBoK02VCD45QANhCB8HVq8r0nBzo",
+      authDomain:  "daifugo-1598d.firebaseapp.com",
+      databaseURL:  "https://daifugo-1598d-default-rtdb.firebaseio.com/",
+      projectId: "daifugo-1598d",
+      storageBucket: "daifugo-1598d.firebasestorage.app",
+      messagingSenderId:  "991345348547",
+      appId: "1:991345348547:web:f598c1c37ba0c2e841b776"
     };
 
     // =========================================================================
